@@ -8,15 +8,25 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const dir = await mkdtemp(path.join(os.tmpdir(), "checkpoint-record-"));
 const packaged = process.argv.includes("--packaged");
-const app = await electron.launch(packaged ? {executablePath:path.resolve("release/mac-arm64/Checkpoint Studio.app/Contents/MacOS/Checkpoint Studio"),args:[]} : { args: ["."], cwd: process.cwd() });
+const app = await electron.launch(
+  packaged
+    ? {
+        executablePath: path.resolve(
+          "release/mac-arm64/Checkpoint Studio.app/Contents/MacOS/Checkpoint Studio",
+        ),
+        args: [],
+      }
+    : { args: ["."], cwd: process.cwd() },
+);
 const page = await app.firstWindow();
 try {
-  await app.evaluate(
-    ({ dialog }, dir) => {
-      dialog.showSaveDialog = async () => ({ filePath: dir, canceled: false });
-    },
-    path.join(dir, "project"),
-  );
+  await app.evaluate(({ dialog }, dir) => {
+    dialog.showOpenDialog = async () => ({ filePaths: [dir], canceled: false });
+    dialog.showSaveDialog = async () => ({
+      filePath: dir + "/project",
+      canceled: false,
+    });
+  }, dir);
   await page.getByRole("button", { name: "Aufnahme", exact: true }).click();
   await page.getByRole("button", { name: "Quellen laden" }).click();
   const source = page.getByRole("button", {
@@ -25,6 +35,8 @@ try {
   });
   await source.waitFor();
   await source.click();
+  await page.getByRole("combobox", { name: "Auflösung" }).selectOption("720");
+  await page.getByRole("combobox", { name: "Bildrate" }).selectOption("24");
   await page.getByRole("checkbox").uncheck();
   await page.getByRole("button", { name: "Aufnahme starten" }).click();
   await page
@@ -34,6 +46,14 @@ try {
   await page.getByRole("button", { name: "Stoppen", exact: true }).click();
   await page.locator(".media-bin .panel-caption").waitFor();
   await page.waitForTimeout(1000);
+  await page
+    .getByRole("button", { name: "Einstellungen", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Projekt zusätzlich sichern" })
+    .click();
+  await page.getByText(/Projekt gesichert/).waitFor();
+  await page.getByRole("button", { name: "Videoeditor", exact: true }).click();
   const file = path.join(dir, "project/project.checkpoint");
   const p = JSON.parse(await readFile(file, "utf8"));
   assert.equal(p.takes.length, 1);
@@ -46,14 +66,11 @@ try {
   const p2 = JSON.parse(await readFile(file, "utf8"));
   assert.equal(p2.checkpoints.length, 1);
   await page.screenshot({ path: "test-results/real-recording.png" });
-  await app.evaluate(
-    ({ dialog }, file) => {
-      dialog.showSaveDialog = async () => ({ filePath: file, canceled: false });
-    },
-    path.join(dir, "real-export.mp4"),
-  );
-  await page.getByRole("button", { name: "MP4 exportieren" }).click();
-  await page.getByRole("button", {name:"Export starten",exact:true}).click();
+  await page.getByRole("button", { name: "Video exportieren" }).click();
+  await page.getByLabel("Dateiname").fill("real-export");
+  await page
+    .getByRole("button", { name: "Export starten", exact: true })
+    .click();
   await page
     .getByText("Export abgeschlossen:", { exact: false })
     .waitFor({ timeout: 30000 });

@@ -1,6 +1,6 @@
 {
   "name": "checkpoint-studio",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "private": true,
   "description": "Local screen recorder with non-destructive retakes",
   "main": "electron/main.cjs",
@@ -14,6 +14,7 @@
     "dist:mac": "npm run build && electron-builder --mac dmg --arm64",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
     "test:ui": "node tests/ui-smoke.mjs",
+    "test:continue": "node tests/continue-smoke.mjs",
     "test:recording": "node tests/recording-smoke.mjs",
     "test:live": "node tests/live-controls-smoke.mjs",
     "test:editor": "node tests/editor-checkpoints-smoke.mjs",

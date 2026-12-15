@@ -1,6 +1,9 @@
-const { BrowserWindow, ipcMain, screen } = require("electron");
+const { BrowserWindow, ipcMain, screen, globalShortcut } = require("electron");
 const path = require("node:path");
 module.exports = function floating(owner) {
+  const hotkeys = require("./hotkeys.cjs")(globalShortcut, (command) =>
+    owner.webContents.send("live:command", command),
+  );
   let pill,
     textWindow,
     state = {
@@ -109,10 +112,12 @@ module.exports = function floating(owner) {
   ipcMain.handle("live:state", (e, next) => {
     if (e.sender !== owner.webContents) throw Error("Invalid capture owner");
     state = next;
+    hotkeys.update(state);
     if (state.status === "idle") {
       clearInterval(watchdog);
       watchdog = undefined;
-      for (const w of windows()) w.hide();
+      // Release the Chromium overlay renderers before the editor starts encoding.
+      for (const w of windows()) w.destroy();
     } else {
       ensure();
       if (!watchdog) {
@@ -213,6 +218,7 @@ module.exports = function floating(owner) {
   screen.on("display-metrics-changed", keepPillOnScreen);
   owner.on("closed", () => {
     disposed = true;
+    hotkeys.clear();
     clearInterval(watchdog);
     screen.removeListener("display-removed", keepPillOnScreen);
     screen.removeListener("display-metrics-changed", keepPillOnScreen);

@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld("studio", {
     [
       "sources",
       "create",
+      "chooseDestination",
+      "keepProject",
       "open",
       "save",
       "write",

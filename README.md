@@ -1,4 +1,4 @@
-# Checkpoint Studio 0.6.3
+# Checkpoint Studio 0.7.0
 
 Dunkler Bildschirmrecorder und Mehrspur-Schnittplatz für SAP-Schulungsvideos.
 
@@ -26,7 +26,7 @@ macOS Apple Silicon, als DMG mit eigener Installationsansicht bauen:
 npm run dist:mac
 ```
 
-Ergebnis: `release/Checkpoint-Studio-0.6.3-macOS-arm64.dmg` sowie `release/mac-arm64/Checkpoint Studio.app`. DMG öffnen und die App auf den Programme-Ordner ziehen. Nur das App-Verzeichnis ohne DMG erzeugt `npm run pack:mac`. Der lokale Build ist nicht mit einem Apple Developer-ID-Zertifikat signiert oder notarisiert. Intel auf einem passenden Rechner mit `npx electron-builder --mac dir --x64` bauen; nicht hier geprüft.
+Ergebnis: `release/Checkpoint-Studio-0.7.0-macOS-arm64.dmg` sowie `release/mac-arm64/Checkpoint Studio.app`. DMG öffnen und die App auf den Programme-Ordner ziehen. Nur das App-Verzeichnis ohne DMG erzeugt `npm run pack:mac`. Der lokale Build ist nicht mit einem Apple Developer-ID-Zertifikat signiert oder notarisiert. Intel auf einem passenden Rechner mit `npx electron-builder --mac dir --x64` bauen; nicht hier geprüft.
 
 Windows auf einem Windows-Rechner:
 
@@ -35,7 +35,7 @@ npm ci
 npm run dist:win
 ```
 
-Erzeugt `release/Checkpoint-Studio-0.6.3-Windows-x64-Setup.exe`, einen NSIS-Installer mit wählbarem Installationsordner und Deinstallation. Der Windows-x64-Installer wurde lokal cross-kompiliert und zusätzlich nativ auf GitHub Actions gebaut. Programmstart, Editor, Audio-Import/-Vorschau und Videoexport wurden auf dem Windows-Runner geprüft; echte Windows-Bildschirm-/Mikrofonaufnahme und die interaktive Installer-Abnahme bleiben offen. Siehe `WINDOWS-CHECK.md`. Native Windows-ARM64-Pakete sind noch nicht vorgesehen.
+Erzeugt `release/Checkpoint-Studio-0.7.0-Windows-x64-Setup.exe`, einen NSIS-Installer mit wählbarem Installationsordner und Deinstallation. Der Windows-x64-Installer wurde lokal cross-kompiliert und zusätzlich nativ auf GitHub Actions gebaut. Programmstart, Editor, Audio-Import/-Vorschau und Videoexport wurden auf dem Windows-Runner geprüft; echte Windows-Bildschirm-/Mikrofonaufnahme und die interaktive Installer-Abnahme bleiben offen. Siehe `WINDOWS-CHECK.md`. Native Windows-ARM64-Pakete sind noch nicht vorgesehen.
 
 ## Release-Paketierung seit 0.4
 
@@ -56,10 +56,10 @@ npm run dist:win    # x64; auch Cross-Build auf diesem Mac geprüft
 1. Aufnahme öffnen und „Quellen laden“ anklicken.
 2. Unter macOS gegebenenfalls Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme freigeben. Bei Bedarf App neu starten. Mikrofonzugriff separat erlauben.
 3. Bildschirm oder Fenster wählen, Qualität und Mikrofon festlegen.
-4. „Aufnahme starten“ erstellt bei Bedarf einen lokalen Projektordner.
+4. Beim Auswählen der Quelle den Zielordner für das fertige Video wählen und die Aufnahme starten.
 5. Aufnahme pausieren oder stoppen. Nach Stop erscheint der Take im Editor.
 6. Clip auswählen, Start und Ende einstellen oder am Abspielkopf teilen. Clips durch Ziehen umsortieren. Löschen schließt die Lücke (Ripple).
-7. MP4 exportieren. Der Export erzeugt echte H.264/AAC-Dateien mit 1080p30, ohne Cloud.
+7. „Video exportieren“ öffnet die Format- und Qualitätseinstellungen. Der Balken zeigt den Fortschritt von 0 bis 100 % an.
 
 ## Checkpoints im Videoeditor (seit 0.3)
 
@@ -90,13 +90,13 @@ Nach Stop bleibt die gesamte ungeschnittene Aufnahme in der Bibliothek. Durch er
 
 ## Speicherung und Audio
 
-Ein Projektordner enthält `project.checkpoint` (versioniertes JSON) und `media/` mit relativen Pfaden. Gesamten Ordner kopieren, um Projekte zu übertragen. Änderungen werden nach 500 ms über temporäre Datei und Umbenennen automatisch gespeichert. Videos und Mikrofon werden als getrennte WebM-Dateien gespeichert; Preview und Export mischen die separate Mikrofonspur. Importe mit eingebetteter Audiospur behalten diese beim Export.
+Neue Aufnahmen und geöffnete Videos liegen bis zum Schließen oder Wechseln in einem temporären Arbeitsbereich. „Video oder Projekt öffnen“ und „Weiter aufnehmen“ hängen neue Takes an bestehende Videos an. Über „Einstellungen → Projekt zusätzlich sichern“ lässt sich bei Bedarf eine bearbeitbare Kopie behalten. Ein Projektordner enthält `project.checkpoint` (versioniertes JSON) und `media/` mit relativen Pfaden. Gesamten Ordner kopieren, um Projekte zu übertragen. Änderungen werden nach 500 ms über temporäre Datei und Umbenennen automatisch gespeichert. Videos und Mikrofon werden als getrennte WebM-Dateien gespeichert; Preview und Export mischen die separate Mikrofonspur. Importe mit eingebetteter Audiospur behalten diese beim Export.
 
 Die Timeline hat eine geordnete Video-Clipfolge mit zugehöriger Mikrofonspur, noch keine frei belegbare professionelle Mehrspur-Timeline. Medienimporte unterstützen derzeit Videos; reine Audioimporte sind offen. Vorschau spielt den ausgewählten Clip. Beim Export wird die gesamte Clipfolge gerendert. Die Mikrofonlautstärke ist projektweit einstellbar. Wellenformen werden nicht vorgetäuscht.
 
 ## Grenzen
 
-Nicht implementiert: Systemaudio, Webcam, Tastatur-Overlays, globale Hotkeys, KI, Transkription, Effekte, Keyframes, frei belegbare Audiospuren, Hardware-Encoding, Exportabbruch und freie Exportprofile. Die Oberfläche ist bislang Deutsch; Englisch folgt. Auflösung/FPS sind Aufnahmewünsche; Hardware und Quelle bestimmen das tatsächliche Ergebnis.
+Nicht implementiert: Systemaudio, Webcam, Tastatur-Overlays, KI, Transkription, Effekte, Keyframes, frei belegbare Audiospuren, Hardware-Encoding, Exportabbruch und freie Exportprofile. Die Oberfläche ist bislang Deutsch; Englisch folgt. Auflösung/FPS sind Aufnahmewünsche; Hardware und Quelle bestimmen das tatsächliche Ergebnis.
 
 Laufende Aufnahmen werden im Speicher gesammelt. Ein Absturz vor Stop kann den laufenden Take verlieren. Lange Aufnahmen und 4K60 sind deshalb noch nicht für produktive Nutzung freigegeben. Audio und Video starten nacheinander auf derselben Recorder-Steuerung; Langzeitsynchronität ist noch nicht vermessen. Fehlende Medien erzeugen eine Fehlermeldung; Relinking ist offen.
 
@@ -153,7 +153,7 @@ Oberfläche an SAP Fiori Horizon angelehnt: dunkle Karten, blaue Aktionen, klare
 
 ## Schnittplatz 0.6
 
-Dunkler Schnittplatz mit Projektmedien, Programmvorschau, Eigenschaften und gemeinsamer Mehrspur-Timeline. Video und Audio schneiden, an den Kanten kürzen, verschieben, duplizieren, stummschalten; Wellenformen, Audio-Fades, Rasierklinge, Einrasten und Tastenkürzel. Wiedergabe über Clipgrenzen hinweg; normalisierte Audio-/Videoimporte und konfigurierbarer MP4-Export. Die vollständige Bedienung und Grenzen stehen in [BEDIENUNG.md](BEDIENUNG.md). UI-End-to-End-Test: `npm run test:studio`.
+Dunkler Schnittplatz mit Projektmedien, Programmvorschau, Eigenschaften und gemeinsamer Mehrspur-Timeline. Video und Audio schneiden, an den Kanten kürzen, verschieben, duplizieren, stummschalten; Wellenformen, Audio-Fades, Rasierklinge, Einrasten und Tastenkürzel. Wiedergabe über Clipgrenzen hinweg; normalisierte Audio-/Videoimporte und Export als MP4, MOV, MKV oder WebM. Die vollständige Bedienung und Grenzen stehen in [BEDIENUNG.md](BEDIENUNG.md). UI-End-to-End-Test: `npm run test:studio`.
 
 ## Fensterlayout und Windows-Updates (0.6.3)
 

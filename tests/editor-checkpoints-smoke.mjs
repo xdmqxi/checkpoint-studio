@@ -76,7 +76,7 @@ try {
     });
   }, file);
   await page
-    .getByRole("button", { name: "Projekt öffnen", exact: true })
+    .getByRole("button", { name: "Video oder Projekt öffnen", exact: true })
     .click();
   await page.getByRole("heading", { name: "Deine Checkpoints" }).waitFor();
   const audioFile = path.join(temp, "Musik.wav");

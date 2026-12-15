@@ -512,7 +512,7 @@ label {
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.notice > span {
+.notice > span:last-child {
   float: right;
   margin-left: 20px;
 }
@@ -822,3 +822,23 @@ footer { background: var(--panel); }
 [data-theme="dark"] .logo { box-shadow: 0 3px 10px #0070f240; }
 [data-theme="dark"] .hero { box-shadow: 0 8px 24px #00000020; }
 [data-theme="dark"] .card, [data-theme="dark"] .panel { box-shadow: 0 2px 8px #00000018; }
+
+.destination { width:100%; justify-content:flex-start; color:var(--accent); }
+.destination svg { flex:none; }
+.destination span { flex:1; text-align:left; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.shortcut-settings { max-width:960px; }
+.shortcut-settings .sectiontitle h3 { margin:0; }
+.shortcut-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(335px,1fr)); column-gap:28px; }
+.shortcut-row { border-top:1px solid var(--border); display:grid; align-items:center; grid-template-columns:1fr auto auto; padding:9px 0; gap:6px; font-size:13px; }
+.shortcut-row button,.live-shortcuts kbd { background:var(--bg); padding:6px 9px; font-size:12px; border-radius:6px; min-height:31px; font-family:inherit; font-weight:600; }
+.shortcut-row .listening,.shortcut-row small,.live-shortcuts kbd { color:var(--accent); background:var(--tint); border-color:var(--accent); }
+.shortcut-row small { grid-column:1 / -1; padding:6px; }
+.shortcut-row button:last-of-type { background:transparent; padding:5px; border:0; }
+.live-shortcuts { margin:18px 0; display:flex; flex-wrap:wrap; gap:18px; color:var(--muted); font-size:12px; }
+.live-shortcuts kbd { margin-right:4px; }
+.export-meter { display:flex; align-items:center; gap:16px; margin:22px 0 10px; }
+.export-meter b { color:var(--accent); font-variant-numeric:tabular-nums; min-width:62px; font-size:18px; text-align:right; }
+.export-meter progress { appearance:none; }
+.export-meter progress::-webkit-progress-bar { background:var(--border); border-radius:8px; }
+.export-meter progress::-webkit-progress-value { background:var(--accent); border-radius:8px; transition:width 150ms ease; }
+.busy-overlay .panel p { margin:10px 0 0; }

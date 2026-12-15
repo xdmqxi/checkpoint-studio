@@ -1,4 +1,27 @@
-# Checkpoint Studio 0.6.3 – Schnittplatz
+# Checkpoint Studio 0.7.0 – Schnittplatz
+
+## Neues Video oder weiter aufnehmen
+
+1. **Neue Aufnahme** öffnet die Quellenauswahl. Wähle Bildschirm oder Fenster und den Zielordner für das fertige Video. Mikrofon, Auflösung und Bildrate kannst du vor der Aufnahme ändern.
+2. **Video oder Projekt öffnen** lädt ein vorhandenes MP4, MOV, WebM, MKV, AVI, M4V oder eine Datei `project.checkpoint`. Über **Weiter aufnehmen** im Editor kannst du neue Takes an die bestehende Sequenz anhängen. Eine fertige Videodatei enthält keine separat bearbeitbaren ursprünglichen Schnitte oder Checkpoints.
+3. **Video exportieren** öffnet die Auswahl von Dateiname, Zielordner, Format, Auflösung, Bildrate und Qualität. MP4 ist voreingestellt. MP4, MOV und MKV verwenden H.264 und AAC. WebM verwendet VP9 und Opus. Auflösungen von 720p bis 4K sowie 24, 30 und 60 fps sind wählbar. Bei gleichem Dateinamen wird eine Nummer ergänzt.
+4. Der Balken folgt der verarbeiteten Videodauer. 100 % erscheinen nach dem Speichern der Datei. Im Zielordner entsteht kein zusätzlicher Projektordner.
+5. Temporäre Takes und Schnitte werden beim Beenden oder Wechseln verworfen. Um sie dauerhaft zu behalten, wähle vorher **Einstellungen → Projekt zusätzlich sichern**. Bestehende Projektordner werden weiter automatisch gespeichert.
+
+## Tastenkombinationen
+
+Unter **Einstellungen → Tastenkombinationen** auf ein Kürzel klicken und die neue Kombination drücken. Esc bricht ab, × deaktiviert ein Kürzel. Die Änderungen bleiben nach dem Neustart erhalten. „Standard wiederherstellen“ setzt alle Belegungen zurück.
+
+| Funktion | macOS | Windows |
+| --- | --- | --- |
+| Start / Stopp | Ctrl + Umschalt + R | Strg + Alt + R |
+| Pause / Fortsetzen | Ctrl + Umschalt + P | Strg + Alt + P |
+| Checkpoint | Ctrl + Umschalt + M | Strg + Alt + M |
+| Zurück zum Checkpoint | Ctrl + Umschalt + B | Strg + Alt + B |
+| Live-Text | Ctrl + Umschalt + T | Strg + Alt + T |
+| Exportdialog im Editor | ⌘ + E | Strg + E |
+
+Starten kannst du im Aufnahmefenster. Solange die Aufnahme läuft oder pausiert ist, funktionieren die Aufnahmebefehle auch in anderen Anwendungen, sofern das Betriebssystem die Kombination freigibt. Die folgenden Beschreibungen beziehen sich auf die Standardbelegung.
 
 Nach dem Stoppen einer Aufnahme öffnet sich der Editor. Er arbeitet nicht-destruktiv: Clips verweisen auf Ausschnitte aus Originaldateien. Löschen eines Timeline-Clips entfernt keine Originaldatei.
 
@@ -32,7 +55,7 @@ Nach dem Stoppen einer Aufnahme öffnet sich der Editor. Er arbeitet nicht-destr
 - **M** oder **Checkpoint** setzt eine Markierung am Abspielkopf. Markierungen lassen sich benennen, anspringen und entfernen. Sie bleiben an ihren Video-Quellstellen verankert, wenn Videoclips umgeordnet oder gekürzt werden.
 - Änderungen werden automatisch im geöffneten Projektordner gespeichert. Für einen anderen Rechner den ganzen Projektordner einschließlich `media/` kopieren.
 - **⌘/Strg+Z**: Rückgängig; **⌘/Strg+Umschalt+Z** bzw. **⌘/Strg+Y**: Wiederholen; **⌘/Strg+D**: Duplizieren; **⌘/Strg+K**: Teilen; **Entf/Backspace**: ausgewählten Clip entfernen.
-- **MP4 exportieren** öffnet Einstellungen für 720p/1080p, 30/60 fps und Standard/hohe Qualität. Die Ausgabe enthält die gesamte Videosequenz mit allen aktiven Audiospuren und Fades. Der Export zeigt den Fortschritt an. Audioclips nach dem Videoende werden abgeschnitten; sie verlängern die Videosequenz nicht.
+- **Video exportieren** bietet Standardqualität für kleinere Dateien und hohe Qualität für mehr Details. Die Ausgabe enthält die gesamte Videosequenz mit allen aktiven Audiospuren und Fades. Der Export zeigt den Fortschritt an. Audioclips nach dem Videoende werden abgeschnitten; sie verlängern die Videosequenz nicht.
 
 ## Umfang
 

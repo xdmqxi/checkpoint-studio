@@ -40,6 +40,8 @@ declare global {
   }
 }
 import type { Take, Project, AudioTrack } from "./project";
+import { ShortcutSettings, loadShortcuts } from "./ShortcutSettings";
+import { actionFor, displayKey, recordingKeys } from "./shortcuts.mjs";
 import { StudioEditor } from "./StudioEditor";
 const empty = (): Project => ({
   version: 1,
@@ -58,7 +60,13 @@ const fmt = (t: number) =>
 function App() {
   const [page, setPage] = useState("dashboard"),
     [p, setP] = useState<Project>(empty),
-    [root, setRoot] = useState(""),
+    [workspace, setWorkspace] = useState({
+      root: "",
+      destination: "",
+      temporary: false,
+    }),
+    [shortcuts, setShortcuts] = useState(loadShortcuts),
+    [unavailable, setUnavailable] = useState<string[]>([]),
     [sources, setSources] = useState<any[]>([]),
     [source, setSource] = useState(""),
     [mic, setMic] = useState(true),
@@ -70,11 +78,12 @@ function App() {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
     [work, setWork] = useState("Medien werden verarbeitet …"),
-    [exportProgress, setExportProgress] = useState(0),
+    [exportProgress, setExportProgress] = useState<number | null>(null),
     [selected, setSelected] = useState(""),
     [playhead, setPlayhead] = useState(0),
     [theme, setTheme] = useState(localStorage.sapAppearance || "dark"),
     [liveText, setLiveText] = useState<LiveText>(defaultText);
+  const { root, destination, temporary } = workspace;
   const active = useRef<{
       id: string;
       recording: RecordingSession;
@@ -107,7 +116,10 @@ function App() {
   }, [theme]);
   useEffect(() => {
     if (root) {
-      const t = setTimeout(() => window.studio.save(p).catch(notice), 500);
+      const t = setTimeout(
+        () => window.studio.save(p, root).catch(notice),
+        500,
+      );
       return () => clearTimeout(t);
     }
   }, [p, root]);
@@ -123,7 +135,7 @@ function App() {
       if (!root && !(await create())) return;
       setBusy(true);
       setWork("Audio wird importiert und vorbereitet …");
-      setExportProgress(0);
+      setExportProgress(null);
       for (const file of await window.studio.importMedia("audio")) {
         const bytes = await window.studio.read(file.path);
         const context = new AudioContext();
@@ -194,27 +206,88 @@ function App() {
       setBusy(false);
     }
   }
-  async function create() {
-    if (status !== "idle") return false;
-    if (root) await window.studio.save(project.current);
-    const r = await window.studio.create();
-    if (!r) return false;
-    setRoot(r);
-    const next = empty();
+  function canReplace() {
+    return (
+      !temporary ||
+      (!p.takes.length && !p.audioLibrary?.length) ||
+      window.confirm(
+        "Temporäre Aufnahmen und Schnitte verwerfen? Exportierte Videos bleiben erhalten. Unter Einstellungen kannst du dein Projekt vorher sichern.",
+      )
+    );
+  }
+  function resetWorkspace(r: typeof workspace, next: Project) {
+    setWorkspace({
+      root: r.root,
+      destination: r.destination,
+      temporary: r.temporary,
+    });
     project.current = next;
     setP(next);
-    setSelected("");
-    setPlayhead(0);
+    setSource("");
+    setSelected(next.clips[0]?.id || "");
+    setPlayhead(next.clips[0]?.in || 0);
+    setElapsed(0);
+    setMessage("");
     history.current = [];
     future.current = [];
-    return true;
+  }
+  async function create() {
+    if (status !== "idle" || !canReplace()) return false;
+    try {
+      if (root) await window.studio.save(project.current, root);
+      const r = await window.studio.create();
+      if (!r) return false;
+      resetWorkspace(r, empty());
+      return true;
+    } catch (e) {
+      notice(e);
+      return false;
+    }
+  }
+  async function chooseDestination() {
+    try {
+      const folder = await window.studio.chooseDestination();
+      if (folder) setWorkspace({ ...workspace, destination: folder });
+    } catch (e) {
+      notice(e);
+    }
+  }
+  async function keepProject() {
+    setBusy(true);
+    setWork("Projekt wird gesichert …");
+    try {
+      const r = await window.studio.keepProject(p);
+      if (r) {
+        setWorkspace(r);
+        setMessage("Projekt gesichert: " + r.root);
+      }
+    } catch (e) {
+      notice(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function goToRecorder() {
+    setSource("");
+    setMessage("");
+    setPage("recorder");
+    void loadSources();
   }
   async function open() {
-    if (status !== "idle") return;
+    if (status !== "idle" || !canReplace()) return;
     try {
-      if (root) await window.studio.save(project.current);
+      if (root) await window.studio.save(project.current, root);
+      setWork("Video oder Projekt wird geöffnet …");
+      setBusy(true);
       const r = await window.studio.open();
       if (r) {
+        if (r.video) {
+          const next = { ...empty(), name: r.name };
+          appendVideo(next, r.video);
+          resetWorkspace(r, next);
+          setPage("editor");
+          return;
+        }
         const next = reconcileCheckpoints(r.project, r.project);
         if (!next.audioLibrary)
           next.audioLibrary = (next.audioTracks || [])
@@ -229,17 +302,13 @@ function App() {
               duration: t.duration || t.out,
               assetId: t.assetId || t.id,
             }));
-        project.current = next;
-        setP(next);
-        setPlayhead(next.clips[0]?.in || 0);
-        setRoot(r.root);
-        setSelected(r.project.clips[0]?.id || "");
-        history.current = [];
-        future.current = [];
+        resetWorkspace(r, next);
         setPage("editor");
       }
     } catch (e) {
       notice(e);
+    } finally {
+      setBusy(false);
     }
   }
   async function loadSources() {
@@ -263,7 +332,8 @@ function App() {
     if (active.current || statusRef.current !== "idle") return;
     try {
       if (!source) throw Error("Bitte zuerst eine Aufnahmequelle auswählen.");
-      if (!root && !(await create())) return;
+      if (!root) throw Error("Bitte zuerst den Speicherort auswählen.");
+      setWork("Aufnahme wird gestartet …");
       setBusy(true);
       statusRef.current = "starting";
       const recording = new RecordingSession({
@@ -308,7 +378,7 @@ function App() {
     const end = current.recording.now();
     const ranges = current.timeline.snapshot(end);
     setWork("Aufnahme wird gespeichert …");
-    setExportProgress(0);
+    setExportProgress(null);
     statusRef.current = "saving";
     setStatus("idle");
     setBusy(true);
@@ -428,6 +498,19 @@ function App() {
     }
   }
   commands.current = (c: any) => {
+    if (c.action === "hotkeyStatus") {
+      setUnavailable(c.unavailable);
+      if (c.unavailable.length)
+        notice(
+          "Systemweit nicht verfügbar: " +
+            c.unavailable
+              .map((id: string) => displayKey(shortcuts[id]))
+              .join(", ") +
+            ". Im Aufnahmefenster kannst du diese Kürzel weiterhin verwenden.",
+        );
+      return;
+    }
+    if (statusRef.current === "idle" || !active.current) return;
     if (c.action === "pause") pause();
     if (c.action === "stop") void stop();
     if (c.action === "checkpoint") checkpoint();
@@ -452,56 +535,75 @@ function App() {
         elapsed:
           duration(p) +
           (active.current ? active.current.timeline.duration(elapsed) : 0),
+        shortcuts: Object.fromEntries(
+          Object.keys(recordingKeys).map((id) => [id, shortcuts[id]]),
+        ),
         checkpointCount: p.checkpoints.length,
         lastCheckpoint: p.checkpoints.at(-1)?.name,
         text: liveText,
       })
       .catch(notice);
-  }, [status, elapsed, p.checkpoints, liveText]);
+  }, [status, elapsed, p.checkpoints, liveText, shortcuts]);
+  useEffect(() => {
+    function handle(e: KeyboardEvent) {
+      if (busy || page !== "recorder" || e.repeat) return;
+      const id = actionFor(recordingKeys, shortcuts, e);
+      if (!id) return;
+      if (status === "idle") {
+        if (id !== "record") return;
+        e.preventDefault();
+        void start();
+      } else if (unavailable.includes(id)) {
+        e.preventDefault();
+        commands.current({ action: id === "record" ? "stop" : id });
+      }
+    }
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, [
+    busy,
+    page,
+    status,
+    shortcuts,
+    unavailable,
+    source,
+    quality,
+    fps,
+    mic,
+    root,
+  ]);
+  function appendVideo(
+    next: Project,
+    file: { path: string; name: string; duration: number; hasAudio: boolean },
+  ) {
+    const id = crypto.randomUUID();
+    next.takes.push({
+      id,
+      video: file.path,
+      name: file.name,
+      duration: file.duration,
+      hasAudio: file.hasAudio,
+    });
+    next.clips.push({
+      id: crypto.randomUUID(),
+      takeId: id,
+      in: 0,
+      out: file.duration,
+    });
+  }
   async function importMedia() {
     try {
       if (!root && !(await create())) return;
       setBusy(true);
       setWork("Video wird importiert und vorbereitet …");
-      setExportProgress(0);
+      setExportProgress(null);
       for (const file of await window.studio.importMedia("video")) {
-        const bytes = await window.studio.read(file.path),
-          url = URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }));
-        const video = document.createElement("video");
-        let length: number;
-        try {
-          length = await new Promise<number>((resolve, reject) => {
-            video.onloadedmetadata = () => resolve(video.duration);
-            video.onerror = () =>
-              reject(Error("Video konnte nicht geladen werden."));
-            video.src = url;
-          });
-        } finally {
-          video.removeAttribute("src");
-          video.load();
-          URL.revokeObjectURL(url);
-        }
-        if (!Number.isFinite(length) || length <= 0)
-          throw Error("Unbekannte Videodauer");
-        const old = project.current,
-          id = crypto.randomUUID(),
-          clipId = crypto.randomUUID();
-        change({
-          ...old,
-          takes: [
-            ...old.takes,
-            {
-              id,
-              video: file.path,
-              name: file.name,
-              duration: length,
-              hasAudio: file.hasAudio,
-            },
-          ],
-          clips: [...old.clips, { id: clipId, takeId: id, in: 0, out: length }],
-        });
+        const old = project.current;
+        const next = { ...old, takes: [...old.takes], clips: [...old.clips] };
+        appendVideo(next, file);
+        change(next);
         if (!old.clips.length) {
-          setSelected(clipId);
+          setSelected(next.clips[0].id);
           setPlayhead(0);
         }
       }
@@ -529,16 +631,21 @@ function App() {
     }
   }
   async function exportVideo(options?: any) {
-    setWork("Video wird exportiert …");
+    setWork(options.format.toUpperCase() + " wird exportiert …");
     setExportProgress(0);
     setBusy(true);
     try {
       const file = await window.studio.exportVideo(project.current, options);
-      if (file) setMessage("Export abgeschlossen: " + file);
+      if (file) {
+        setExportProgress(100);
+        setMessage("Export abgeschlossen: " + file);
+        await new Promise((resolve) => setTimeout(resolve, 450));
+      }
     } catch (e) {
       notice(e);
     } finally {
       setBusy(false);
+      setExportProgress(null);
     }
   }
   const nav = [
@@ -551,19 +658,31 @@ function App() {
     <div className={"app " + (page === "editor" ? "editing-workspace" : "")}>
       {busy && (
         <div className="busy-overlay">
-          <div className="panel">
-            {work}
-            <p>Bitte das Projekt geöffnet lassen.</p>
-            {exportProgress > 0 && (
-              <>
-                <progress max="100" value={exportProgress} />
-                <p>{exportProgress} %</p>
-              </>
+          <div className="panel" role="status">
+            <strong>
+              {exportProgress === 100 ? "Export abgeschlossen" : work}
+            </strong>
+            {exportProgress !== null && (
+              <div className="export-meter">
+                <progress
+                  aria-label="Exportfortschritt"
+                  max="100"
+                  value={exportProgress}
+                />
+                <b>{exportProgress} %</b>
+              </div>
             )}
+            <p>
+              {exportProgress === 100
+                ? "Dein Video ist gespeichert."
+                : exportProgress === 99
+                  ? "Datei wird gespeichert …"
+                  : "Bitte das Projekt geöffnet lassen."}
+            </p>
           </div>
         </div>
       )}
-      <aside>
+      <aside inert={busy}>
         <div className="brand">
           <div className="logo">
             <Flag size={23} />
@@ -576,6 +695,7 @@ function App() {
             <button
               title={label}
               className={page === id ? "active" : ""}
+              disabled={status !== "idle" && id !== "recorder"}
               onClick={() => setPage(id)}
               key={id}
             >
@@ -589,10 +709,10 @@ function App() {
           <div className="local">
             <span className="green" /> Lokal. Privat. Dein Projekt.
           </div>
-          <small>Checkpoint Studio · 0.6.3</small>
+          <small>Checkpoint Studio · 0.7.0</small>
         </div>
       </aside>
-      <main>
+      <main inert={busy}>
         <header>
           <div>
             Workspace <ChevronRight size={14} />{" "}
@@ -602,7 +722,9 @@ function App() {
         </header>
         {message && (
           <div className="notice" onClick={() => setMessage("")}>
-            {message}
+            <span className="notice-message" title={message}>
+              {message}
+            </span>
             <span>×</span>
           </div>
         )}
@@ -627,19 +749,18 @@ function App() {
                 <p>
                   Mit Checkpoints gliederst du jeden Arbeitsschritt.
                   <br />
-                  Deine Originalaufnahmen bleiben immer erhalten.
+                  Öffne bestehende Videos und nimm direkt weiter auf.
                 </p>
                 <button
                   className="primary"
-                  onClick={() => {
-                    setPage("recorder");
-                    loadSources();
+                  onClick={async () => {
+                    if (!root || (await create())) goToRecorder();
                   }}
                 >
                   <Plus size={18} /> Neue Aufnahme
                 </button>
                 <button className="ghost" onClick={open}>
-                  <FolderOpen size={17} /> Projekt öffnen
+                  <FolderOpen size={17} /> Video oder Projekt öffnen
                 </button>
               </div>
               <div className="heroart">
@@ -674,11 +795,11 @@ function App() {
             <div className="cards">
               <button className="card" onClick={open}>
                 <FolderOpen />
-                <h3>Projekt öffnen</h3>
+                <h3>Video oder Projekt öffnen</h3>
                 <p>
-                  Nahtlos dort weitermachen,
+                  Ein Video weiter aufnehmen
                   <br />
-                  wo du aufgehört hast.
+                  oder ein Projekt fortsetzen.
                 </p>
                 <ChevronRight />
               </button>
@@ -692,7 +813,7 @@ function App() {
                 </p>
                 <ChevronRight />
               </button>
-              <button className="card" onClick={() => setPage("recorder")}>
+              <button className="card" onClick={goToRecorder}>
                 <Flag />
                 <h3>Smart Retake</h3>
                 <p>
@@ -705,7 +826,11 @@ function App() {
             </div>
             <div className="sectiontitle">
               <h3>Aktuelles Projekt</h3>
-              <button className="text" onClick={() => window.studio.reveal()}>
+              <button
+                disabled={!root}
+                className="text"
+                onClick={() => window.studio.reveal()}
+              >
                 Ordner anzeigen ↗
               </button>
             </div>
@@ -718,7 +843,7 @@ function App() {
                   {root ? p.name : "Bereit für dein erstes Projekt"}
                 </strong>
                 <p>
-                  {root ||
+                  {destination ||
                     "Erstelle eine Aufnahme oder öffne ein bestehendes Projekt."}
                 </p>
               </div>
@@ -734,7 +859,15 @@ function App() {
           <section>
             <div className="eyebrow">DEIN AUFNAHMESTUDIO</div>
             <h1>Zeig, wie es geht.</h1>
-            <p className="sub">Wähle eine Quelle. Mikrofon an. Und los.</p>
+            <p className="sub">
+              {p.clips.length
+                ? "Deine neue Aufnahme wird nach " +
+                  fmt(duration(p)) +
+                  " an „" +
+                  p.name +
+                  "“ angehängt."
+                : "Wähle eine Quelle und den Speicherort für dein Video."}
+            </p>
             <div className="recordgrid">
               <div className="panel">
                 <div className="sectiontitle">
@@ -759,7 +892,9 @@ function App() {
                         className={
                           "source " + (source === s.id ? "chosen" : "")
                         }
-                        onClick={() => setSource(s.id)}
+                        onClick={async () => {
+                          if (root || (await create())) setSource(s.id);
+                        }}
                         key={s.id}
                       >
                         <img src={s.thumbnail} />
@@ -772,6 +907,15 @@ function App() {
               </div>
               <div className="panel">
                 <h3>Aufnahmeeinstellungen</h3>
+                <button
+                  className="destination"
+                  title={destination}
+                  disabled={status !== "idle"}
+                  onClick={() => (root ? chooseDestination() : create())}
+                >
+                  <FolderOpen size={16} />
+                  <span>{destination || "Speicherort auswählen"}</span>
+                </button>
                 <label>
                   Auflösung
                   <select
@@ -812,8 +956,8 @@ function App() {
                   <span className="badge">NOCH OFFEN</span>
                 </label>
                 <p className="hint">
-                  Video und Mikrofon werden getrennt gespeichert. Die gewählte
-                  Auflösung ist eine Obergrenze der Quelle.
+                  Nur das fertige Video landet im Zielordner. Format und
+                  Qualität wählst du beim Export.
                 </p>
                 <div className="recordclock">
                   <span className={status === "recording" ? "dot" : ""} />
@@ -828,7 +972,12 @@ function App() {
                 </div>
                 <div className="buttons">
                   {status === "idle" ? (
-                    <button className="primary" disabled={busy} onClick={start}>
+                    <button
+                      className="primary"
+                      title={displayKey(shortcuts.record)}
+                      disabled={busy}
+                      onClick={start}
+                    >
                       <Video size={18} /> Aufnahme starten
                     </button>
                   ) : (
@@ -869,6 +1018,16 @@ function App() {
                 </div>
               </div>
             </div>
+            <div className="live-shortcuts">
+              {Object.entries(recordingKeys).map(
+                ([id, [label]]) =>
+                  shortcuts[id] && (
+                    <span key={id}>
+                      <kbd>{displayKey(shortcuts[id])}</kbd> {label}
+                    </span>
+                  ),
+              )}
+            </div>
             <div className="sectiontitle">
               <h3>Checkpoints</h3>
               <button onClick={checkpoint}>
@@ -906,6 +1065,12 @@ function App() {
           <StudioEditor
             key={root}
             project={p}
+            shortcuts={shortcuts}
+            onRecord={goToRecorder}
+            destination={destination}
+            onDestination={chooseDestination}
+            recordingHeight={quality}
+            recordingFps={fps}
             selected={selected}
             onSelected={setSelected}
             onSourceTime={setPlayhead}
@@ -924,6 +1089,14 @@ function App() {
           <section>
             <div className="eyebrow">SO WIE DU ARBEITEST</div>
             <h1>Dein Studio. Deine Regeln.</h1>
+            <ShortcutSettings
+              keys={shortcuts}
+              active={status !== "idle"}
+              update={(next) => {
+                localStorage.studioKeys = JSON.stringify(next);
+                setShortcuts(next);
+              }}
+            />
             <div className="panel settings">
               <h3>Erscheinungsbild</h3>
               <label>
@@ -938,26 +1111,19 @@ function App() {
               </label>
               <h3>Projektspeicherung</h3>
               <p>
-                Änderungen werden nach 500 ms automatisch gespeichert.
-                Projektordner enthalten die Projektdatei und relative
-                Medienpfade. Zum Übertragen den gesamten Ordner kopieren.
+                Neue Aufnahmen und geöffnete Videos werden temporär bearbeitet.
+                Wenn du später einzelne Takes, Spuren und Schnitte brauchst,
+                sichere zusätzlich ein Projekt. Geöffnete Projekte speichern
+                Änderungen automatisch.
               </p>
-              <button onClick={create}>
-                <Plus size={16} /> Neues Projekt
-              </button>
-              <h3>Version 0.6.0 · Implementierungsstand</h3>
-              <p>
-                Verfügbar: Bildschirm-/Fensteraufnahme, Mikrofon als eigene
-                Datei, schwebende Steuerpille, Live-Textfeld, Pause,
-                Live-Checkpoints, wiederherstellbare Retakes, Clip-Schnitt,
-                Umsortieren, Undo/Redo und echter FFmpeg-MP4-Export.
-              </p>
-              <p>
-                Noch offen: Systemaudio, globale Hotkeys, Tastatur-Overlays,
-                Webcam, Effekte, Untertitel, KI und Wiederherstellung laufender
-                Aufnahmen nach Absturz. Windows muss separat gebaut und getestet
-                werden.
-              </p>
+              <div className="buttons">
+                <button disabled={!temporary} onClick={keepProject}>
+                  <FolderOpen size={16} /> Projekt zusätzlich sichern
+                </button>
+                <button onClick={create}>
+                  <Plus size={16} /> Neues Projekt
+                </button>
+              </div>
               <p>
                 FFmpeg enthält GPL-Komponenten (libx264). Beachte vor einer
                 Weitergabe THIRD_PARTY.md.
@@ -967,7 +1133,11 @@ function App() {
         )}
         <footer>
           <span className="green" />
-          {root ? "Automatische Speicherung aktiv" : "Kein Projekt geöffnet"}
+          {temporary
+            ? "Temporärer Schnitt · Projekt sichern unter Einstellungen"
+            : root
+              ? "Automatische Speicherung aktiv"
+              : "Kein Projekt geöffnet"}
           <span />
           {status !== "idle"
             ? "Aufnahme aktiv"

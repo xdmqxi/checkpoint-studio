@@ -1,15 +1,11 @@
-## Checkpoint Studio
+## Checkpoint Studio 0.7.0
 
-Dunkler SAP-Workflow-Schnittplatz für Bildschirmaufnahmen und Schulungsvideos.
+- **Weiter aufnehmen** hängt neue Aufnahmen an vorhandene Videos oder Projekte an. Die ursprüngliche Videodatei bleibt erhalten.
+- **Tastenkombinationen** für Aufnahme und Schnitt lassen sich anpassen, deaktivieren und zurücksetzen. Aufnahmebefehle funktionieren während der Aufnahme auch in anderen Apps.
+- **Video exportieren** bietet MP4, MOV, MKV oder WebM, Auflösungen bis 4K, 24/30/60 fps und zwei Qualitätsstufen. Ein Balken und eine Prozentanzeige zeigen den Fortschritt.
+- Im gewählten Ordner landet nur die fertige Datei. Bei Namenskonflikten wird eine Nummer angehängt.
 
-Neu in 0.6.3: Audiozeilen entstehen nur für vorhandene Quellen und verschwinden beim Entfernen wieder. Die Arbeitsfläche passt sich an die Fensterhöhe an, ohne vertikales Scrollen der gesamten Seite. Der Windows-Wizard zeigt bestehende Installationen und ersetzt die alte Programmversion beim Update. Einstellungen und externe Projektordner bleiben erhalten.
-
-- Video- und Audio-Import mit kompatiblen Arbeitskopien; Originale bleiben erhalten.
-- Video schneiden, kürzen, umordnen, duplizieren und rückgängig machen.
-- Dynamische Audiozeilen für vorhandene Quellen mit Wellenformen, Verschieben, Kürzen, Lautstärke, Stummschaltung und Ein-/Ausblenden.
-- Durchgehende Vorschau, Rasierklinge, Einrasten und Tastenkürzel.
-- MP4-Export in 720p/1080p mit 30/60 fps.
-- Aufnahme-Pille mit Pause, Checkpoints, Neuansetzen und Live-Text.
+**Wichtig für spätere Bearbeitung** – Neue Aufnahmen und geöffnete Videos verwenden einen temporären Arbeitsbereich. Vor dem Beenden oder Wechseln unter **Einstellungen → Projekt zusätzlich sichern** die bearbeitbaren Einzelspuren und Schnitte behalten. Bereits gespeicherte Projekte bleiben kompatibel.
 
 ### Installation und Updates
 

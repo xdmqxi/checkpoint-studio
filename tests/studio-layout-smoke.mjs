@@ -192,7 +192,7 @@ try {
   }, file);
   await page.getByRole("button", { name: "Übersicht", exact: true }).click();
   await page
-    .getByRole("button", { name: "Projekt öffnen", exact: true })
+    .getByRole("button", { name: "Video oder Projekt öffnen", exact: true })
     .click();
   await page.getByTestId("program-video").waitFor();
   assert.equal(await page.locator("[data-audio-row]").count(), 3);

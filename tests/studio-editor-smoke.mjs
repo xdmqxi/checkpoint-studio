@@ -100,7 +100,7 @@ try {
     });
   }, file);
   await page
-    .getByRole("button", { name: "Projekt öffnen", exact: true })
+    .getByRole("button", { name: "Video oder Projekt öffnen", exact: true })
     .click();
   await page.getByTestId("program-video").waitFor();
   await app.evaluate(({ dialog }, file) => {
@@ -258,13 +258,11 @@ try {
     fullPage: true,
   });
   // Trigger the actual export dialog and verify the produced MP4 preset and audible imported music.
-  const output = path.join(temp, "SAP Schulung.mp4");
-  await app.evaluate(({ dialog }, file) => {
-    dialog.showSaveDialog = async () => ({ filePath: file, canceled: false });
-  }, output);
+  const output = path.join(root, "SAP Schulung.mp4");
   await page
-    .getByRole("button", { name: "MP4 exportieren", exact: true })
+    .getByRole("button", { name: "Video exportieren", exact: true })
     .click();
+  await page.getByLabel("Dateiname").fill("SAP Schulung");
   await page.getByLabel("Export Auflösung").selectOption("720");
   await page
     .getByRole("button", { name: "Export starten", exact: true })

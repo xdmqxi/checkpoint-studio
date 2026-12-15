@@ -11,7 +11,18 @@ const { randomUUID } = require("node:crypto");
 const fs = require("node:fs/promises"),
   path = require("node:path"),
   { spawn } = require("node:child_process");
-let win, root;
+const {
+  exportSettings,
+  outputName,
+  publish,
+  followProgress,
+} = require("./export.cjs");
+const videoExtensions = ["mp4", "mov", "webm", "mkv", "avi", "m4v"];
+let win,
+  root,
+  destination,
+  temporary = false,
+  exporting = false;
 function inside(rel) {
   if (!root) throw Error("Open a project first");
   const p = path.resolve(root, rel);
@@ -36,7 +47,7 @@ function save(p) {
   return job;
 }
 
-function run(args, inspect = false) {
+function run(args, inspect = false, onTime) {
   return new Promise((resolve, reject) => {
     const binary = app.isPackaged
       ? path.join(
@@ -46,7 +57,17 @@ function run(args, inspect = false) {
         )
       : require("ffmpeg-static");
     let log = "";
+    if (onTime)
+      args = [
+        "-progress",
+        "pipe:1",
+        "-nostats",
+        "-stats_period",
+        "0.2",
+        ...args,
+      ];
     const child = spawn(binary, args);
+    if (onTime) followProgress(child.stdout, onTime);
     child.stderr.on("data", (d) => (log = (log + d).slice(-6000)));
     child.on("error", reject);
     child.on("close", (c) =>
@@ -69,37 +90,123 @@ ipcMain.handle("sources", async () => {
     thumbnail: x.thumbnail.toDataURL(),
   }));
 });
+async function chooseFolder() {
+  const d = await dialog.showOpenDialog(win, {
+    title: "Speicherort für das fertige Video",
+    buttonLabel: "Ordner auswählen",
+    defaultPath: destination || app.getPath("videos"),
+    properties: ["openDirectory", "createDirectory"],
+  });
+  return d.canceled ? null : d.filePaths[0];
+}
+function workspace() {
+  return { root, destination, temporary };
+}
+async function scratch() {
+  const dir = await fs.mkdtemp(
+    path.join(app.getPath("temp"), "checkpoint-session-"),
+  );
+  await fs.mkdir(path.join(dir, "media"));
+  return dir;
+}
+async function useWorkspace(dir, folder, isTemp) {
+  if (exporting) throw Error("Bitte zuerst den Export abschließen.");
+  await saveQueue.catch(() => {});
+  const old = temporary && root !== dir ? root : null;
+  if (
+    old &&
+    [dir, folder].some((p) => p === old || p.startsWith(old + path.sep))
+  )
+    throw Error(
+      "Bitte einen Speicherort außerhalb des temporären Projekts wählen.",
+    );
+  root = dir;
+  destination = folder;
+  temporary = isTemp;
+  if (old)
+    await fs.rm(old, { recursive: true, force: true }).catch(console.warn);
+}
 ipcMain.handle("create", async () => {
+  const folder = await chooseFolder();
+  if (!folder) return null;
+  await useWorkspace(await scratch(), folder, true);
+  return workspace();
+});
+ipcMain.handle("chooseDestination", async () => {
+  const folder = await chooseFolder();
+  if (
+    folder &&
+    temporary &&
+    (folder === root || folder.startsWith(root + path.sep))
+  )
+    throw Error("Bitte einen dauerhaften Speicherort wählen.");
+  if (folder) destination = folder;
+  return folder;
+});
+ipcMain.handle("keepProject", async (_, project) => {
+  if (!temporary || exporting) return null;
   const d = await dialog.showSaveDialog(win, {
-    title: "Projektordner erstellen",
+    title: "Bearbeitbares Projekt zusätzlich speichern",
     defaultPath: path.join(
-      app.getPath("documents"),
-      "Mein Tutorial.checkpoint-project",
+      destination,
+      path.basename(project.name) + ".checkpoint-project",
     ),
   });
   if (d.canceled) return null;
-  root = d.filePath;
-  await fs.mkdir(path.join(root, "media"), { recursive: true });
-  return root;
+  await save(project);
+  // Never merge a project into an existing directory.
+  await fs.mkdir(d.filePath);
+  for (const entry of ["media", "project.checkpoint"]) {
+    await fs.cp(path.join(root, entry), path.join(d.filePath, entry), {
+      recursive: true,
+      force: false,
+      errorOnExist: true,
+    });
+  }
+  await useWorkspace(d.filePath, destination, false);
+  return workspace();
 });
 ipcMain.handle("open", async () => {
   const d = await dialog.showOpenDialog(win, {
-    filters: [{ name: "Checkpoint Projekt", extensions: ["checkpoint"] }],
+    title: "Video oder Projekt öffnen",
+    filters: [
+      {
+        name: "Videos und Projekte",
+        extensions: [...videoExtensions, "checkpoint"],
+      },
+      { name: "Video", extensions: videoExtensions },
+      { name: "Checkpoint-Projekt", extensions: ["checkpoint"] },
+    ],
     properties: ["openFile"],
   });
   if (d.canceled) return null;
   const file = d.filePaths[0];
+  if (videoExtensions.includes(path.extname(file).slice(1).toLowerCase())) {
+    const dir = await scratch();
+    try {
+      const [video] = await importFiles([file], false, dir);
+      await useWorkspace(dir, path.dirname(file), true);
+      return { ...workspace(), video, name: path.parse(file).name };
+    } catch (error) {
+      await fs.rm(dir, { recursive: true, force: true });
+      throw error;
+    }
+  }
   const project = JSON.parse(await fs.readFile(file, "utf8"));
   if (
     project.version !== 1 ||
     !Array.isArray(project.clips) ||
     !Array.isArray(project.takes)
   )
-    throw Error("Unsupported project");
-  root = path.dirname(file);
-  return { root, project };
+    throw Error("Nicht unterstütztes Projekt.");
+  const dir = path.dirname(file);
+  await useWorkspace(dir, dir, false);
+  return { ...workspace(), project };
 });
-ipcMain.handle("save", (_, p) => save(p));
+ipcMain.handle("save", (_, p, workspaceRoot) => {
+  if (workspaceRoot && workspaceRoot !== root) return;
+  return save(p);
+});
 ipcMain.handle("write", async (_, rel, data) => {
   const p = inside(rel);
   await fs.writeFile(p, Buffer.from(data));
@@ -132,24 +239,28 @@ ipcMain.handle("importMedia", async (_, kind) => {
               "wma",
               "opus",
             ]
-          : ["mp4", "mov", "webm", "mkv", "avi", "m4v"],
+          : videoExtensions,
       },
     ],
   });
   if (d.canceled) return [];
+  return importFiles(d.filePaths, audio, root);
+});
+async function importFiles(files, audio, dir) {
   const result = [];
-  for (const file of d.filePaths) {
+  for (const file of files) {
+    let duration = 0;
     const id = randomUUID(),
       sourcePath = "media/" + id + "-original" + path.extname(file);
     const rel = "media/" + id + (audio ? ".wav" : ".mp4");
     try {
-      await fs.copyFile(file, inside(sourcePath));
+      await fs.copyFile(file, path.join(dir, sourcePath));
       await run(
         audio
           ? [
               "-y",
               "-i",
-              inside(sourcePath),
+              path.join(dir, sourcePath),
               "-vn",
               "-c:a",
               "pcm_s16le",
@@ -157,12 +268,12 @@ ipcMain.handle("importMedia", async (_, kind) => {
               "48000",
               "-ac",
               "2",
-              inside(rel),
+              path.join(dir, rel),
             ]
           : [
               "-y",
               "-i",
-              inside(sourcePath),
+              path.join(dir, sourcePath),
               "-map",
               "0:v:0",
               "-map",
@@ -185,40 +296,70 @@ ipcMain.handle("importMedia", async (_, kind) => {
               "2",
               "-movflags",
               "+faststart",
-              inside(rel),
+              path.join(dir, rel),
             ],
+        false,
+        (t) => {
+          duration = Math.max(duration, t);
+        },
       );
+      if (!audio && !duration)
+        throw Error("Videodauer konnte nicht ermittelt werden.");
       result.push({
+        duration,
         path: rel,
         sourcePath,
         name: path.basename(file),
-        hasAudio: audio || (await run(["-i", inside(rel)], true)),
+        hasAudio: audio || (await run(["-i", path.join(dir, rel)], true)),
       });
     } catch (error) {
-      await fs.rm(inside(rel), { force: true });
-      await fs.rm(inside(sourcePath), { force: true });
+      await fs.rm(path.join(dir, rel), { force: true });
+      await fs.rm(path.join(dir, sourcePath), { force: true });
       throw Error(
         `Import fehlgeschlagen: ${path.basename(file)}. ${error.message}`,
       );
     }
   }
   return result;
-});
-ipcMain.handle("reveal", () => root && shell.openPath(root));
-ipcMain.handle("exportVideo", async (_, project, options = {}) => {
-  if (!project.clips.length) throw Error("Timeline empty");
-  const d = await dialog.showSaveDialog(win, {
-    defaultPath: project.name + ".mp4",
-    filters: [{ name: "MP4", extensions: ["mp4"] }],
-  });
-  if (d.canceled) return null;
-  const height = options.height === 720 ? 720 : 1080,
-    width = height === 720 ? 1280 : 1920;
-  const fps = options.fps === 60 ? 60 : 30;
-  const crf = options.quality === "high" ? "18" : "22";
-  const temp = await fs.mkdtemp(path.join(root, "export-work-"));
-  await fs.mkdir(temp, { recursive: true });
+}
+ipcMain.handle("reveal", () => destination && shell.openPath(destination));
+ipcMain.handle("exportVideo", async (event, project, options = {}) => {
+  if (exporting) throw Error("Es läuft bereits ein Export.");
+  if (!destination || !project.clips.length)
+    throw Error("Kein Video zum Exportieren.");
+  const folder = destination;
+  const name = outputName(options.name ?? project.name);
+  const preset = exportSettings(options);
+  const { height, width, fps, format } = preset;
+  const total = project.clips.reduce((sum, c) => sum + (c.out - c.in), 0);
+  if (!Number.isFinite(total) || total <= 0)
+    throw Error("Ungültige Videolänge.");
+  const tracks = (project.audioTracks || []).filter(
+    (t) => !t.muted && t.start < total && t.out > t.in,
+  );
+  let previous = -1;
+  function report(value) {
+    const percent = Math.floor(value);
+    if (percent <= previous) return;
+    previous = percent;
+    event?.sender?.send("export:progress", percent);
+    win?.setProgressBar(percent / 100);
+  }
+  const encodingEnd = tracks.length ? 88 : 95;
+  const concatEnd = tracks.length ? 91 : 99;
+  async function encode(args, start, end, seconds) {
+    await run(args, false, (t) =>
+      report(start + (end - start) * Math.min(1, t / seconds)),
+    );
+    report(end);
+  }
+  let temp;
+  exporting = true;
   try {
+    report(0);
+    temp = await fs.mkdtemp(
+      path.join(app.getPath("temp"), "checkpoint-export-"),
+    );
     const files = [];
     let timelineOffset = 0;
     const sourceAudio = new Map();
@@ -226,7 +367,7 @@ ipcMain.handle("exportVideo", async (_, project, options = {}) => {
       const c = project.clips[i],
         take = project.takes.find((t) => t.id === c.takeId);
       if (!take) throw Error("Missing take");
-      const out = path.join(temp, `part-${i}.mp4`);
+      const out = path.join(temp, `part-${i}.${format}`);
       const args = [
         "-y",
         "-ss",
@@ -274,32 +415,24 @@ ipcMain.handle("exportVideo", async (_, project, options = {}) => {
         "anullsrc=r=48000:cl=stereo",
       );
       audio.push(`[${idx++}:a]anull`);
-      if (audio.length) {
-        args.push(
-          "-filter_complex",
-          audio.map((a, j) => a + `[a${j}]`).join(";") +
-            ";" +
-            audio.map((_, j) => `[a${j}]`).join("") +
-            `amix=inputs=${audio.length}:normalize=0,apad,atrim=duration=${c.out - c.in}[mix]`,
-          "-map",
-          "0:v",
-          "-map",
-          "[mix]",
-          "-c:a",
-          "aac",
-        );
-      } else args.push("-map", "0:v", "-map", "0:a?", "-c:a", "aac");
+      args.push(
+        "-filter_complex",
+        audio.map((a, j) => a + `[a${j}]`).join(";") +
+          ";" +
+          audio.map((_, j) => `[a${j}]`).join("") +
+          `amix=inputs=${audio.length}:normalize=0,apad,atrim=duration=${c.out - c.in}[mix]`,
+        "-map",
+        "0:v:0",
+        "-map",
+        "[mix]",
+        ...preset.audio,
+      );
       args.push(
         "-vf",
         `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`,
         "-r",
         String(fps),
-        "-c:v",
-        "libx264",
-        "-preset",
-        "fast",
-        "-crf",
-        crf,
+        ...preset.video,
         "-pix_fmt",
         "yuv420p",
         "-ar",
@@ -308,12 +441,14 @@ ipcMain.handle("exportVideo", async (_, project, options = {}) => {
         "2",
         out,
       );
-      await run(args);
-      files.push(out);
-      win?.webContents.send(
-        "export:progress",
-        Math.round(((i + 1) / project.clips.length) * 85),
+      const seconds = c.out - c.in;
+      await encode(
+        args,
+        (encodingEnd * timelineOffset) / total,
+        (encodingEnd * (timelineOffset + seconds)) / total,
+        seconds,
       );
+      files.push(out);
       timelineOffset += c.out - c.in;
     }
     const list = path.join(temp, "concat.txt");
@@ -321,25 +456,29 @@ ipcMain.handle("exportVideo", async (_, project, options = {}) => {
       list,
       files.map((f) => `file '${path.basename(f)}'`).join("\n"),
     );
-    await run([
-      "-y",
-      "-f",
-      "concat",
-      "-safe",
-      "0",
-      "-i",
-      list,
-      "-c",
-      "copy",
-      "-movflags",
-      "+faststart",
-      path.join(temp, "sequence.mp4"),
-    ]);
-    const tracks = (project.audioTracks || []).filter(
-      (t) => !t.muted && t.start < timelineOffset && t.out > t.in,
+    const sequence = path.join(temp, "sequence." + format);
+    await encode(
+      [
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        list,
+        "-c",
+        "copy",
+        ...preset.flags,
+        sequence,
+      ],
+      encodingEnd,
+      concatEnd,
+      total,
     );
+    let output = sequence;
     if (tracks.length) {
-      const args = ["-y", "-i", path.join(temp, "sequence.mp4")];
+      output = path.join(temp, "mixed." + format);
+      const args = ["-y", "-i", sequence];
       const filters = ["[0:a]anull[original]"],
         labels = ["[original]"];
       for (const [i, track] of tracks.entries()) {
@@ -376,24 +515,26 @@ ipcMain.handle("exportVideo", async (_, project, options = {}) => {
         "[mix]",
         "-c:v",
         "copy",
-        "-c:a",
-        "aac",
+        ...preset.audio,
         "-ar",
         "48000",
         "-ac",
         "2",
         "-t",
         String(timelineOffset),
-        "-movflags",
-        "+faststart",
-        d.filePath,
+        ...preset.flags,
+        output,
       );
-      await run(args);
-    } else await fs.copyFile(path.join(temp, "sequence.mp4"), d.filePath);
-    win?.webContents.send("export:progress", 100);
-    return d.filePath;
+      await encode(args, concatEnd, 99, total);
+    }
+    const file = await publish(output, folder, name, format);
+    report(100);
+    return file;
   } finally {
-    await fs.rm(temp, { recursive: true, force: true });
+    exporting = false;
+    win?.setProgressBar(-1);
+    if (temp)
+      await fs.rm(temp, { recursive: true, force: true }).catch(console.warn);
   }
 });
 app.whenReady().then(() => {
@@ -418,18 +559,28 @@ app.whenReady().then(() => {
   });
   require("./floating.cjs")(win);
   win.on("close", (e) => {
+    if (exporting) {
+      e.preventDefault();
+      return;
+    }
     const result = dialog.showMessageBoxSync(win, {
       type: "question",
       buttons: ["Weiterarbeiten", "Beenden"],
       defaultId: 0,
       cancelId: 0,
       message: "Checkpoint Studio beenden?",
-      detail:
-        "Beende zuerst laufende Aufnahmen. Bereits gespeicherte Takes bleiben im Projektordner erhalten.",
+      detail: temporary
+        ? "Die temporären Takes und Schnitte werden gelöscht. Exportierte Videos bleiben erhalten. Du kannst dein Projekt vorher unter Einstellungen sichern."
+        : "Beende zuerst laufende Aufnahmen. Gespeicherte Projekte bleiben erhalten.",
     });
     if (result === 0) e.preventDefault();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.loadFile(path.join(__dirname, "../dist/index.html"));
 });
-app.on("window-all-closed", () => app.quit());
+app.on("window-all-closed", async () => {
+  await saveQueue.catch(() => {});
+  if (temporary)
+    await fs.rm(root, { recursive: true, force: true }).catch(console.warn);
+  app.quit();
+});

@@ -1067,3 +1067,38 @@
   grid-auto-rows: 40px;
   align-content: start;
 }
+
+.export-dialog > .studio-panel { width:480px; max-height:calc(100dvh - 50px); overflow-y:auto; color-scheme:dark; }
+.export-dialog label { margin:14px 0; gap:6px; }
+.export-dialog .file-name { display:flex; align-items:center; gap:8px; color:var(--accent); font-weight:600; }
+.file-name input { flex:1; font-weight:400; }
+.export-dimensions { display:grid; grid-template-columns:3fr 2fr; gap:12px; }
+.export-dimensions label { margin:0; }
+.export-dialog .destination { min-width:0; color:var(--accent); }
+.export-dialog .destination span { color:var(--text); }
+.export-dialog .buttons { margin-top:20px; }
+.sequence-panel .keyboard-help { max-height:180px; overflow-y:auto; line-height:1.8; }
+
+/* Keep the export and recording controls usable while a notice is displayed. */
+.editing-workspace .notice {
+  display: flex;
+  align-items: center;
+  top: 2px;
+  margin: 0;
+  right: 12px;
+  max-width: min(660px, calc(100vw - 340px));
+  max-height: 30px;
+  padding: 6px 12px;
+  line-height: 16px;
+  font-size: 12px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.editing-workspace .notice .notice-message {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: inherit;
+}

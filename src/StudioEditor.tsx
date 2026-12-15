@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Video,
   Play,
   Pause,
   SkipBack,
@@ -27,9 +28,17 @@ import { duration, split } from "./model.mjs";
 import { locateTime, timelineTime } from "./checkpoints.mjs";
 import { audioGain, clamp, splitAudio, peakPath } from "./editor-model.mjs";
 import { EditorTimeline, timeLabel } from "./EditorTimeline";
+import { actionFor, displayKey, editorKeys } from "./shortcuts.mjs";
+import type { Shortcuts } from "./ShortcutSettings";
 import "./studio-editor.css";
 type Props = {
   project: Project;
+  shortcuts: Shortcuts;
+  destination: string;
+  onDestination: () => void;
+  onRecord: () => void;
+  recordingHeight: number;
+  recordingFps: number;
   selected: string;
   onSelected: (id: string) => void;
   onSourceTime: (time: number) => void;
@@ -107,10 +116,11 @@ export function StudioEditor(props: Props) {
     [tool, setTool] = useState<"select" | "razor">("select"),
     [help, setHelp] = useState(false),
     [exportOpen, setExportOpen] = useState(false),
-    [height, setHeight] = useState(1080),
-    [fps, setFps] = useState(30),
-    [quality, setQuality] = useState("standard"),
-    [progress, setProgress] = useState(0),
+    [name, setName] = useState(p.name),
+    [format, setFormat] = useState("mp4"),
+    [height, setHeight] = useState(props.recordingHeight),
+    [fps, setFps] = useState(props.recordingFps),
+    [quality, setQuality] = useState("high"),
     [audition, setAudition] = useState("");
   const video = useRef<HTMLVideoElement>(null),
     mic = useRef<HTMLAudioElement>(null),
@@ -204,9 +214,6 @@ export function StudioEditor(props: Props) {
   useEffect(() => {
     if (selected && selected.id !== props.selected) onSelected(selected.id);
   }, [props.selected, p.clips]);
-  useEffect(() => {
-    return window.studio.onExportProgress?.((v: number) => setProgress(v));
-  }, []);
   useEffect(() => {
     if (!audio && audioId) setAudioId("");
   }, [audioId, p.audioTracks]);
@@ -542,68 +549,90 @@ export function StudioEditor(props: Props) {
       ],
     });
   }
-  const actions = useRef({ toggle, cut, remove, duplicate, marker, seek });
-  actions.current = { toggle, cut, remove, duplicate, marker, seek };
+  function showExport() {
+    if (!p.clips.length) return;
+    pause();
+    setAudition("");
+    setHelp(false);
+    setExportOpen(true);
+  }
+  const keyLabel = (id: string) => displayKey(props.shortcuts[id]);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
+      if (exportOpen) {
+        if (e.key === "Escape") setExportOpen(false);
+        return;
+      }
+      if (document.querySelector(".busy-overlay")) return;
+      const id = actionFor(editorKeys, props.shortcuts, e);
+      if (!id) return;
+      e.preventDefault();
       if (
-        (e.target as HTMLElement).closest(
-          'input,textarea,select,[contenteditable="true"]',
-        ) ||
-        exportOpen ||
-        document.querySelector(".busy-overlay")
+        e.repeat &&
+        !["prev", "next", "prevSecond", "nextSecond"].includes(id)
       )
         return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        pause();
-        e.shiftKey ? current.current.onRedo() : current.current.onUndo();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        actions.current.cut();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        pause();
-        current.current.onRedo();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
-        e.preventDefault();
-        actions.current.duplicate();
-        return;
-      }
-      if (e.metaKey || e.ctrlKey) return;
-      if (e.key === " ") {
-        e.preventDefault();
-        actions.current.toggle();
-      } else if (e.key.toLowerCase() === "c") setTool("razor");
-      else if (e.key.toLowerCase() === "v") setTool("select");
-      else if (e.key.toLowerCase() === "s") setSnap((s) => !s);
-      else if (e.key.toLowerCase() === "m") actions.current.marker();
-      else if (e.key === "Delete" || e.key === "Backspace") {
-        e.preventDefault();
-        actions.current.remove();
-      } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        e.preventDefault();
-        actions.current.seek(
-          cursor.current +
-            (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 1 : 1 / 30),
-        );
-      } else if (e.key === "Home") {
-        e.preventDefault();
-        actions.current.seek(0);
-      } else if (e.key === "End") {
-        e.preventDefault();
-        actions.current.seek(duration(current.current.project));
+      switch (id) {
+        case "undo":
+          pause();
+          props.onUndo();
+          break;
+        case "redo":
+        case "redoAlt":
+          pause();
+          props.onRedo();
+          break;
+        case "cut":
+          cut();
+          break;
+        case "duplicate":
+          duplicate();
+          break;
+        case "play":
+          toggle();
+          break;
+        case "razor":
+          setTool("razor");
+          break;
+        case "select":
+          setTool("select");
+          break;
+        case "snap":
+          setSnap((s) => !s);
+          break;
+        case "marker":
+          marker();
+          break;
+        case "remove":
+        case "backspace":
+          remove();
+          break;
+        case "prev":
+          seek(cursor.current - 1 / 30);
+          break;
+        case "next":
+          seek(cursor.current + 1 / 30);
+          break;
+        case "prevSecond":
+          seek(cursor.current - 1);
+          break;
+        case "nextSecond":
+          seek(cursor.current + 1);
+          break;
+        case "home":
+          seek(0);
+          break;
+        case "end":
+          seek(total);
+          break;
+        case "export":
+          showExport();
+          break;
       }
     };
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
-  }, [exportOpen]);
+  });
   const addAsset = (asset: AudioTrack, start: number, lane: number) => {
     const id = crypto.randomUUID();
     edit({
@@ -647,6 +676,15 @@ export function StudioEditor(props: Props) {
           <button
             onClick={() => {
               pause();
+              props.onRecord();
+            }}
+          >
+            <Video size={15} />{" "}
+            {p.clips.length ? "Weiter aufnehmen" : "Aufnehmen"}
+          </button>
+          <button
+            onClick={() => {
+              pause();
               props.onImportVideo();
             }}
           >
@@ -663,13 +701,10 @@ export function StudioEditor(props: Props) {
           <button
             className="primary"
             disabled={!p.clips.length}
-            onClick={() => {
-              pause();
-              setProgress(0);
-              setExportOpen(true);
-            }}
+            title={keyLabel("export")}
+            onClick={showExport}
           >
-            <Download size={15} /> MP4 exportieren
+            <Download size={15} /> Video exportieren
           </button>
         </div>
       </div>
@@ -1081,7 +1116,7 @@ export function StudioEditor(props: Props) {
           <div className="tool-switch">
             <button
               aria-label="Auswahlwerkzeug"
-              title="Auswahl (V)"
+              title={`Auswahl (${keyLabel("select")})`}
               className={tool === "select" ? "active" : ""}
               onClick={() => setTool("select")}
             >
@@ -1089,7 +1124,7 @@ export function StudioEditor(props: Props) {
             </button>
             <button
               aria-label="Rasierklingenwerkzeug"
-              title="Rasierklinge (C): Clip an angeklickter Stelle teilen"
+              title={`Rasierklinge (${keyLabel("razor")}) · Clip an angeklickter Stelle teilen`}
               className={tool === "razor" ? "active" : ""}
               onClick={() => setTool("razor")}
             >
@@ -1097,7 +1132,7 @@ export function StudioEditor(props: Props) {
             </button>
             <button
               aria-label="Einrasten"
-              title="Einrasten (S)"
+              title={`Einrasten (${keyLabel("snap")})`}
               className={snap ? "active" : ""}
               onClick={() => setSnap(!snap)}
             >
@@ -1170,9 +1205,10 @@ export function StudioEditor(props: Props) {
         </div>
         {help && (
           <div className="keyboard-help">
-            Leertaste: Wiedergabe · C: Rasierklinge · V: Auswahl · S: Einrasten
-            · M: Checkpoint · ←/→: 1 Frame · Umschalt+←/→: 1 s · Entf: Löschen ·
-            ⌘/Strg+Z: Rückgängig · ⌘/Strg+D: Duplizieren · ⌘/Strg+K: Teilen
+            {Object.entries(editorKeys)
+              .filter(([id]) => props.shortcuts[id])
+              .map(([id, [label]]) => keyLabel(id) + " · " + label)
+              .join("　 ")}
           </div>
         )}
         <EditorTimeline
@@ -1311,34 +1347,98 @@ export function StudioEditor(props: Props) {
         />
       )}
       {exportOpen && (
-        <div className="export-dialog" role="dialog" aria-label="MP4 Export">
-          <div className="studio-panel">
+        <div
+          className="export-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Video exportieren"
+        >
+          <form
+            className="studio-panel"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!name.trim() || !props.destination) return;
+              setExportOpen(false);
+              props.onExport({
+                name: name.trim(),
+                format,
+                height,
+                fps,
+                quality,
+              });
+            }}
+          >
             <h2>Video exportieren</h2>
-            <p>
-              Die gesamte Sequenz mit Aufnahmeton und allen aktiven Audiospuren.
-            </p>
+            <p>Die gesamte Sequenz mit allen aktiven Audiospuren.</p>
             <label>
-              Auflösung
-              <select
-                aria-label="Export Auflösung"
-                value={height}
-                onChange={(e) => setHeight(+e.target.value)}
-              >
-                <option value={1080}>Full HD · 1920 × 1080</option>
-                <option value={720}>HD · 1280 × 720</option>
-              </select>
+              Dateiname
+              <div className="file-name">
+                <input
+                  autoFocus
+                  aria-label="Dateiname"
+                  required
+                  maxLength={150}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onBlur={() =>
+                    setName(name.trim().replace(/\.(mp4|mov|mkv|webm)$/i, ""))
+                  }
+                />
+                <span>.{format}</span>
+              </div>
             </label>
             <label>
-              Bildrate
-              <select
-                aria-label="Export Bildrate"
-                value={fps}
-                onChange={(e) => setFps(+e.target.value)}
+              Speicherort
+              <button
+                type="button"
+                className="destination"
+                title={props.destination}
+                onClick={props.onDestination}
               >
-                <option value={30}>30 fps</option>
-                <option value={60}>60 fps</option>
+                <FolderOpen size={15} />
+                <span>{props.destination}</span> Ändern
+              </button>
+            </label>
+            <label>
+              Videoformat
+              <select
+                aria-label="Videoformat"
+                value={format}
+                onChange={(e) => setFormat(e.target.value)}
+              >
+                <option value="mp4">MP4 · H.264 / AAC · Empfohlen</option>
+                <option value="mov">MOV · H.264 / AAC · QuickTime</option>
+                <option value="mkv">MKV · H.264 / AAC · Matroska</option>
+                <option value="webm">WebM · VP9 / Opus · Web</option>
               </select>
             </label>
+            <div className="export-dimensions">
+              <label>
+                Auflösung
+                <select
+                  aria-label="Export Auflösung"
+                  value={height}
+                  onChange={(e) => setHeight(+e.target.value)}
+                >
+                  <option value={2160}>4K · 3840 × 2160</option>
+                  <option value={1440}>QHD · 2560 × 1440</option>
+                  <option value={1080}>Full HD · 1920 × 1080</option>
+                  <option value={720}>HD · 1280 × 720</option>
+                </select>
+              </label>
+              <label>
+                Bildrate
+                <select
+                  aria-label="Export Bildrate"
+                  value={fps}
+                  onChange={(e) => setFps(+e.target.value)}
+                >
+                  <option value={24}>24 fps</option>
+                  <option value={30}>30 fps</option>
+                  <option value={60}>60 fps</option>
+                </select>
+              </label>
+            </div>
             <label>
               Qualität
               <select
@@ -1350,24 +1450,25 @@ export function StudioEditor(props: Props) {
                 <option value="high">Hoch · mehr Details</option>
               </select>
             </label>
+            <p>
+              Vorhandene Dateien bleiben erhalten. Bei gleichem Namen wird eine
+              Nummer ergänzt.
+            </p>
             <div className="buttons">
-              <button onClick={() => setExportOpen(false)}>Abbrechen</button>
+              <button type="button" onClick={() => setExportOpen(false)}>
+                Abbrechen
+              </button>
               <button
                 className="primary"
-                onClick={() => {
-                  setExportOpen(false);
-                  props.onExport({ height, fps, quality });
-                }}
+                type="submit"
+                disabled={!name.trim() || !props.destination}
               >
                 Export starten
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
-      <span className="sr-only" aria-live="polite">
-        {progress > 0 ? `Export ${progress} Prozent` : ""}
-      </span>
     </section>
   );
 }

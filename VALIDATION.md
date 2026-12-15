@@ -1,5 +1,12 @@
 # Prüfprotokoll – Checkpoint Studio
 
+## Version 0.7.0 – Video fortsetzen und exportieren
+
+- Linux mit virtuellem Bildschirm und Electron, Testaufnahmen mit 720p als Obergrenze und 24 fps. Der Test `npm run test:continue` öffnet ein MP4, ändert ein Kürzel, prüft die gespeicherte Belegung nach einem Neuladen und hängt eine Fensteraufnahme an. Er vergleicht das Original byteweise und prüft Fortschritt, Dauer und Dateinamen.
+- FFmpeg-Tests prüfen die Reihenfolge zweier unterschiedlich gefärbter Clips und die Ausgabe in MP4, MOV, MKV und WebM. Sie kontrollieren außerdem die Audiospuren, die Erhaltung des Originals und die optionale Projektsicherung.
+- Die Oberfläche, der Schnittplatz, die Anordnung der Spuren, die Aufnahme und die schwebenden Steuerelemente wurden in Electron geprüft. Der Live-Test kontrolliert auch die Textpixel im aufgezeichneten Video.
+- Die Linux-Tests ersetzen keine echte Bildschirm- und Mikrofonaufnahme auf den jeweiligen Zielplattformen. Der Release-Workflow prüft den Build auf macOS und Windows und testet den Windows-Installer.
+
 ## Version 0.6.3 – feste Spurhöhen, dynamische Audioquellen und Windows-Upgrade
 
 - Nur der Timeline-Spurbereich scrollt vertikal; das übrige Editorfenster und die Werkzeugleisten bleiben fest. V1 ist immer 52 px hoch, Audiozeilen immer 40 px, unabhängig von der Zahl der Audioquellen. Leere Reserve-Audiozeilen gibt es nicht.

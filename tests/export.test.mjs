@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtemp, rm, stat, writeFile, readFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  rm,
+  stat,
+  readdir,
+  writeFile,
+  readFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -43,8 +50,19 @@ test("real export: two source offsets, separate mic, concatenation and portable 
   const dir = await mkdtemp(path.join(os.tmpdir(), "checkpoint-test-"));
   try {
     const root = path.join(dir, "Projekt mit Leerzeichen und 'Apostroph' Ä");
+    answers.push(dir);
+    const session = await handlers.create();
+    assert.equal(session.destination, dir);
+    assert.equal(session.temporary, true);
+    assert.deepEqual(await readdir(dir), []);
+    assert.notEqual(session.root, dir);
     answers.push(root);
-    await handlers.create();
+    await handlers.keepProject(null, {
+      name: "Test",
+      version: 1,
+      takes: [],
+      clips: [],
+    });
     run([
       "-y",
       "-f",
@@ -103,8 +121,23 @@ test("real export: two source offsets, separate mic, concatenation and portable 
     );
     await assert.rejects(() => handlers.read(null, "../escape"), /Invalid/);
     const output = path.join(dir, "output.mp4");
-    answers.push(output);
-    assert.equal(await handlers.exportVideo(null, p), output);
+    const values = [];
+    const event = {
+      sender: {
+        send: (channel, value) => {
+          assert.equal(channel, "export:progress");
+          values.push(value);
+        },
+      },
+    };
+    assert.equal(
+      await handlers.exportVideo(event, p, { name: "output" }),
+      output,
+    );
+    assert.equal(values[0], 0);
+    assert.equal(values.at(-1), 100);
+    assert.ok(values.every((n, i) => !i || n > values[i - 1]));
+    assert.ok(values.includes(44) && values.includes(99));
     assert.ok((await stat(output)).size > 10000);
     const info = run(["-i", output, "-f", "null", "-"]);
     assert.match(info, /Video: h264/);
@@ -164,8 +197,19 @@ test("real imports: AIFF normalized to WAV, MKV normalized to MP4, embedded audi
   const dir = await mkdtemp(path.join(os.tmpdir(), "checkpoint-import-"));
   try {
     const root = path.join(dir, "project");
+    answers.push(dir);
+    const session = await handlers.create();
+    assert.equal(session.destination, dir);
+    assert.equal(session.temporary, true);
+    assert.deepEqual(await readdir(dir), []);
+    assert.notEqual(session.root, dir);
     answers.push(root);
-    await handlers.create();
+    await handlers.keepProject(null, {
+      name: "Test",
+      version: 1,
+      takes: [],
+      clips: [],
+    });
     const audio = path.join(dir, "Sprache Ä.aiff");
     run([
       "-y",
@@ -228,8 +272,7 @@ test("real imports: AIFF normalized to WAV, MKV normalized to MP4, embedded audi
       volume: { mic: 1, system: 1 },
     };
     const output = path.join(dir, "out.mp4");
-    answers.push(output);
-    await handlers.exportVideo(null, p, { height: 720, fps: 60 });
+    await handlers.exportVideo(null, p, { name: "out", height: 720, fps: 60 });
     const info = run(["-i", output, "-f", "null", "-"]);
     assert.match(info, /1280x720/);
     assert.match(info, /60 fps/);
@@ -250,11 +293,11 @@ test("real imports: AIFF normalized to WAV, MKV normalized to MP4, embedded audi
       peak = Math.max(peak, Math.abs(samples.readInt16LE(i)));
     assert.ok(peak > 1000, "Embedded video sound must remain audible");
     const mutedOutput = path.join(dir, "source-removed.mp4");
-    answers.push(mutedOutput);
+
     await handlers.exportVideo(
       null,
       { ...p, disabledAudioSources: ["system"] },
-      { height: 720 },
+      { name: "source-removed", height: 720 },
     );
     const mutedSamples = spawnSync(ffmpeg, [
       "-i",
@@ -282,6 +325,110 @@ test("real imports: AIFF normalized to WAV, MKV normalized to MP4, embedded audi
       /Import fehlgeschlagen/,
     );
   } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("open MP4, append a second take and export four real formats without changing the source", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "checkpoint-append-"));
+  let root;
+  try {
+    const file = path.join(dir, "Schulung.mp4");
+    run([
+      "-f",
+      "lavfi",
+      "-i",
+      "color=blue:size=320x180:rate=24",
+      "-t",
+      "0.6",
+      "-c:v",
+      "libx264",
+      file,
+    ]);
+    const original = await readFile(file);
+    answers.push(file);
+    const loaded = await handlers.open();
+    root = loaded.root;
+    assert.equal(loaded.name, "Schulung");
+    assert.equal(loaded.destination, dir);
+    assert.ok(loaded.video.duration > 0.4);
+    assert.deepEqual(await readdir(dir), ["Schulung.mp4"]);
+    run([
+      "-f",
+      "lavfi",
+      "-i",
+      "color=red:size=320x180:rate=24",
+      "-t",
+      "0.6",
+      "-c:v",
+      "libvpx-vp9",
+      path.join(root, "media/take.webm"),
+    ]);
+    const p = {
+      name: loaded.name,
+      version: 1,
+      takes: [
+        { id: "a", video: loaded.video.path },
+        { id: "b", video: "media/take.webm" },
+      ],
+      clips: [
+        { id: "1", takeId: "a", in: 0, out: 0.45 },
+        { id: "2", takeId: "b", in: 0, out: 0.45 },
+      ],
+      volume: { system: 1, mic: 1 },
+      checkpoints: [],
+    };
+    await assert.rejects(
+      handlers.exportVideo(null, p, { name: "../escape" }),
+      /Dateinamen/,
+    );
+    await assert.rejects(
+      handlers.exportVideo(null, p, { format: "bad" }),
+      /Videoformat/,
+    );
+    for (const format of ["mp4", "mov", "mkv", "webm"]) {
+      const output = await handlers.exportVideo(null, p, {
+        height: 720,
+        fps: 24,
+        format,
+        quality: "high",
+      });
+      assert.equal(
+        output,
+        path.join(
+          dir,
+          format === "mp4" ? "Schulung (2).mp4" : "Schulung." + format,
+        ),
+      );
+      const info = run(["-i", output, "-f", "null", "-"]);
+      assert.match(info, format === "webm" ? /Video: vp9/ : /Video: h264/);
+      assert.match(info, format === "webm" ? /Audio: opus/ : /Audio: aac/);
+      assert.match(info, /24 fps/);
+      const pixel = (t) =>
+        spawnSync(ffmpeg, [
+          "-loglevel",
+          "error",
+          "-ss",
+          String(t),
+          "-i",
+          output,
+          "-vframes",
+          "1",
+          "-vf",
+          "scale=1:1",
+          "-pix_fmt",
+          "rgb24",
+          "-f",
+          "rawvideo",
+          "pipe:1",
+        ]).stdout;
+      assert.ok(pixel(0.1)[2] > 190, "First clip must stay blue");
+      assert.ok(pixel(0.7)[0] > 190, "New take must follow the first clip");
+    }
+    assert.deepEqual(await readFile(file), original);
+    assert.equal((await readdir(dir)).length, 5);
+  } finally {
+    if (root) await rm(root, { recursive: true, force: true });
     await rm(dir, { recursive: true, force: true });
   }
 });

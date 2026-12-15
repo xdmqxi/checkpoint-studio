@@ -15,7 +15,7 @@ Mikrofon (getUserMedia)
   → eigener MediaRecorder → Audio-WebM
   → Dateien im Projektordner
   → versioniertes Projekt mit unveränderten Takes und editierbarer Clipfolge
-  → FFmpeg-Unterprozess → tatsächliche MP4-Ausgabe
+  → FFmpeg-Unterprozess → MP4, MOV, MKV oder WebM
 ```
 
 Das UI hat keinen Node.js-Zugriff. Der Preload stellt explizite IPC-Methoden bereit. Dateizugriffe auf Medien bleiben im ausgewählten Projektordner. Der Export arbeitet aus den Originalen mit Quelloffsets; Änderungen schreiben keine Originalmedien um. FFmpeg-Argumente werden als Argumentliste und ohne Shell gestartet.
@@ -34,7 +34,7 @@ Retake kürzt oder entfernt Clipreferenzen nach dem Checkpoint. Während einer A
 1. Die Aufnahme-Engine ist seit 0.2 in `src/recording.ts` ausgelagert. Als Nächstes fortlaufend auf Datenträger geschriebene Segmente mit Manifest, gemeinsamem Zeitursprung und Absturzwiederherstellung. Checkpoint setzt Segmentgrenze, ohne Quellen neu zu öffnen.
 2. Live-Checkpoints und Retakes sind seit 0.2 verfügbar. Als Nächstes Vorschaubild, Take-Vergleich, Wiederherstellungsdialog und Suche.
 3. Separate Systemaudio-Capture-Adapter und native Berechtigungsdiagnose; auf Mac CoreAudio-/ScreenCaptureKit-Funktionen, auf Windows Loopback. Auf beiden Plattformen mit echter Hardware testen.
-4. Schwebende Steuerpille und eingebrannter Live-Text sind seit 0.2 vorhanden. Als Nächstes Webcam und globale Hotkeys; nachträglich editierbare Overlays über einen gemeinsamen Compositor in Vorschau und Export rendern. Shortcut-Anzeige nur mit expliziter Aktivierung und ohne Textaufzeichnung.
+4. Schwebende Steuerpille und eingebrannter Live-Text sind seit 0.2 vorhanden. Seit 0.7 sind globale Aufnahmebefehle und anpassbare Editor-Kürzel verfügbar. Als Nächstes Webcam; nachträglich editierbare Overlays über einen gemeinsamen Compositor in Vorschau und Export rendern. Shortcut-Anzeige nur mit expliziter Aktivierung und ohne Textaufzeichnung.
 5. Allgemeines Spurmodell mit unabhängigen Video-/Audio-Clips, Wellenformen, Thumbnails, Audioimport, Drag/Trim/Snap und durchgängiger Mehrspurvorschau.
 6. Gemeinsamer Effektgraph für Vorschau und Export: Transformationen, Text, Keyframes, Übergänge und Audioeffekte. Golden-frame-/Referenzaudio-Tests gegen FFmpeg-Ausgabe.
 7. Optionale lokale Whisper-Transkription, Stilleanalyse und rückgängig machbare Schnittvorschläge. Kein KI-Ergebnis ohne Modell als erkannt darstellen.

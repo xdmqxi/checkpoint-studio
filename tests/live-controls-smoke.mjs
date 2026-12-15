@@ -42,13 +42,15 @@ async function floating(hash) {
 }
 try {
   await mkdir("test-results", { recursive: true });
-  await app.evaluate(
-    ({ dialog, BrowserWindow }, dir) => {
-      dialog.showSaveDialog = async () => ({ filePath: dir, canceled: false });
-      BrowserWindow.getAllWindows()[0].setTitle("Checkpoint Live Test");
-    },
-    path.join(temp, "project"),
-  );
+  await app.evaluate(({ dialog, BrowserWindow }, dir) => {
+    dialog.showOpenDialog = async () => ({ filePaths: [dir], canceled: false });
+    dialog.showSaveDialog = async () => ({
+      filePath: dir + "/project",
+      canceled: false,
+    });
+    BrowserWindow.getAllWindows()[0].setSize(1050, 740);
+    BrowserWindow.getAllWindows()[0].setTitle("Checkpoint Live Test");
+  }, temp);
   await page.getByRole("button", { name: "Aufnahme", exact: true }).waitFor();
   await page.evaluate(() => (document.title = "Checkpoint Live Test"));
   console.log("Loading sources");
@@ -57,6 +59,8 @@ try {
   await page
     .getByRole("button", { name: "Checkpoint Live Test", exact: true })
     .click();
+  await page.getByRole("combobox", { name: "Auflösung" }).selectOption("720");
+  await page.getByRole("combobox", { name: "Bildrate" }).selectOption("24");
   await page.getByRole("checkbox").uncheck();
   await page.getByRole("button", { name: "Aufnahme starten" }).click();
   await page
@@ -193,21 +197,29 @@ try {
   assert.equal(closed, false);
   await page.waitForTimeout(400);
   await pill.getByRole("button", { name: "Stoppen", exact: true }).click();
-  await page
-    .locator(".media-bin .panel-caption")
-    .waitFor({ timeout: 20000 });
+  await page.locator(".media-bin .panel-caption").waitFor({ timeout: 20000 });
   await page.waitForFunction(
     () => document.querySelector(".program-canvas video")?.readyState >= 2,
   );
-  await page.getByRole("button",{name:"Timeline abspielen",exact:true}).click();
+  await page
+    .getByRole("button", { name: "Timeline abspielen", exact: true })
+    .click();
   await page.waitForTimeout(300);
-  await page.getByRole("button",{name:"Pause",exact:true}).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
   assert.equal(
     await page
       .getByText("The element has no supported sources.", { exact: true })
       .count(),
     0,
   );
+  await page
+    .getByRole("button", { name: "Einstellungen", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Projekt zusätzlich sichern" })
+    .click();
+  await page.getByText(/Projekt gesichert/).waitFor();
+  await page.getByRole("button", { name: "Videoeditor", exact: true }).click();
   const p = JSON.parse(
     await readFile(path.join(temp, "project/project.checkpoint"), "utf8"),
   );
@@ -294,14 +306,11 @@ try {
     { encoding: "utf8" },
   );
   assert.equal(saved.status, 0, saved.stderr);
-  await app.evaluate(
-    ({ dialog }, file) => {
-      dialog.showSaveDialog = async () => ({ filePath: file, canceled: false });
-    },
-    path.join(temp, "live.mp4"),
-  );
-  await page.getByRole("button", { name: "MP4 exportieren" }).click();
-  await page.getByRole("button", {name:"Export starten",exact:true}).click();
+  await page.getByRole("button", { name: "Video exportieren" }).click();
+  await page.getByLabel("Dateiname").fill("live");
+  await page
+    .getByRole("button", { name: "Export starten", exact: true })
+    .click();
   await page
     .getByText("Export abgeschlossen:", { exact: false })
     .waitFor({ timeout: 60000 });
