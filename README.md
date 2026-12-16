@@ -1,4 +1,4 @@
-# Checkpoint Studio 0.7.0
+# Checkpoint Studio 0.7.1
 
 Dunkler Bildschirmrecorder und Mehrspur-Schnittplatz für SAP-Schulungsvideos.
 
@@ -26,7 +26,7 @@ macOS Apple Silicon, als DMG mit eigener Installationsansicht bauen:
 npm run dist:mac
 ```
 
-Ergebnis: `release/Checkpoint-Studio-0.7.0-macOS-arm64.dmg` sowie `release/mac-arm64/Checkpoint Studio.app`. DMG öffnen und die App auf den Programme-Ordner ziehen. Nur das App-Verzeichnis ohne DMG erzeugt `npm run pack:mac`. Der lokale Build ist nicht mit einem Apple Developer-ID-Zertifikat signiert oder notarisiert. Intel auf einem passenden Rechner mit `npx electron-builder --mac dir --x64` bauen; nicht hier geprüft.
+Ergebnis: `release/Checkpoint-Studio-0.7.1-macOS-arm64.dmg` sowie `release/mac-arm64/Checkpoint Studio.app`. DMG öffnen und die App auf den Programme-Ordner ziehen. Nur das App-Verzeichnis ohne DMG erzeugt `npm run pack:mac`. Die App und ihre Hilfsprogramme erhalten eine Ad-hoc-Signatur. Eine Apple Developer ID und die Notarisierung fehlen. Deshalb kann macOS beim ersten Start eine Warnung anzeigen. Intel-Builds wurden nicht geprüft.
 
 Windows auf einem Windows-Rechner:
 
@@ -35,7 +35,7 @@ npm ci
 npm run dist:win
 ```
 
-Erzeugt `release/Checkpoint-Studio-0.7.0-Windows-x64-Setup.exe`, einen NSIS-Installer mit wählbarem Installationsordner und Deinstallation. Der Windows-x64-Installer wurde lokal cross-kompiliert und zusätzlich nativ auf GitHub Actions gebaut. Programmstart, Editor, Audio-Import/-Vorschau und Videoexport wurden auf dem Windows-Runner geprüft; echte Windows-Bildschirm-/Mikrofonaufnahme und die interaktive Installer-Abnahme bleiben offen. Siehe `WINDOWS-CHECK.md`. Native Windows-ARM64-Pakete sind noch nicht vorgesehen.
+Erzeugt `release/Checkpoint-Studio-0.7.1-Windows-x64-Setup.exe`, einen NSIS-Installer mit wählbarem Installationsordner und Deinstallation. Der Windows-x64-Installer wurde lokal cross-kompiliert und zusätzlich nativ auf GitHub Actions gebaut. Programmstart, Editor, Audio-Import/-Vorschau und Videoexport wurden auf dem Windows-Runner geprüft; echte Windows-Bildschirm-/Mikrofonaufnahme und die interaktive Installer-Abnahme bleiben offen. Siehe `WINDOWS-CHECK.md`. Native Windows-ARM64-Pakete sind noch nicht vorgesehen.
 
 ## Release-Paketierung seit 0.4
 
@@ -43,7 +43,7 @@ Die Pille hat eine neue dunkle Oberfläche mit hervorgehobenem Checkpoint-Button
 
 `scripts/before-pack.cjs` bereitet FFmpeg für die Zielplattform vor, statt das Binary des Build-Rechners ungeprüft zu übernehmen. Bei Cross-Builds wird der feste Release b6.1.1 von der Quelle des bestehenden ffmpeg-static-Pakets geladen. Mach-O-/PE-Architektur, SHA-256 und Zielplattform werden geprüft; Binary, Lizenz, README und Manifest liegen im fertigen Paket unter `resources/ffmpeg` (macOS: Contents/Resources/ffmpeg). Originale und Projektformat bleiben unverändert. FFmpeg-Verkettungslisten verwenden kontrollierte relative Dateinamen, um Plattformpfade und Sonderzeichen aus der Liste herauszuhalten.
 
-Die Pakete sind unsignierte lokale Entwicklungsreleases. Eine signierte/notarisierte öffentliche Veröffentlichung ist damit nicht vorbereitet.
+Nach `npm run dist:mac` prüft `tests/mac-release.sh` das fertige DMG, die App-Version, die Signatur der App sowie die Signatur und Prüfsumme von FFmpeg. GitHub Actions startet zusätzlich die App aus dem schreibgeschützten DMG und testet den Editor mit einem temporären Profil. Ein Fehler stoppt die Veröffentlichung. Der Windows-Installer ist unsigniert.
 
 ```sh
 npm run brand       # App-Icons und DMG-Hintergrund aus lokalem Vektordesign

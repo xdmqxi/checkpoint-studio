@@ -1,4 +1,4 @@
-# Checkpoint Studio 0.7.0 – Schnittplatz
+# Checkpoint Studio 0.7.1 – Schnittplatz
 
 ## Neues Video oder weiter aufnehmen
 

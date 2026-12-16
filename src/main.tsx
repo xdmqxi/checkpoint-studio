@@ -709,7 +709,7 @@ function App() {
           <div className="local">
             <span className="green" /> Lokal. Privat. Dein Projekt.
           </div>
-          <small>Checkpoint Studio · 0.7.0</small>
+          <small>Checkpoint Studio · 0.7.1</small>
         </div>
       </aside>
       <main inert={busy}>

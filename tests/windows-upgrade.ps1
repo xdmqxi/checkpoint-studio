@@ -37,8 +37,11 @@ Set-Content $project $projectContent
 $settings = @('checkpoint-studio','Checkpoint Studio') | ForEach-Object { Join-Path $env:APPDATA "$_\upgrade-test.txt" }
 foreach ($file in $settings) { New-Item (Split-Path $file) -ItemType Directory -Force | Out-Null; Set-Content $file 'preserve-settings' }
 $oldInstaller = Join-Path $base 'previous.exe'
-Invoke-WebRequest 'https://github.com/xdmqxi/checkpoint-studio/releases/download/v0.6.0/Checkpoint-Studio-Windows-x64-Setup.exe' -OutFile $oldInstaller
-Write-Output 'Installing previous version 0.6.0 in isolated test directory'
+$previousVersion = '0.7.0'
+$previousSha256 = '5476cb36d47f94899b99037e6eee94d24cd5374747214263eab8d4336cddf4c5'
+Invoke-WebRequest "https://github.com/xdmqxi/checkpoint-studio/releases/download/v$previousVersion/Checkpoint-Studio-Windows-x64-Setup.exe" -OutFile $oldInstaller
+if ((Get-FileHash -Path $oldInstaller -Algorithm SHA256).Hash -ne $previousSha256) { throw 'Unexpected previous installer checksum' }
+Write-Output "Installing previous version $previousVersion in isolated test directory"
 $old = Start-Process $oldInstaller -ArgumentList "/S /currentuser /D=$oldDir" -PassThru
 if (-not $old.WaitForExit(180000) -or $old.ExitCode -ne 0) { throw 'Previous version installation failed' }
 if (-not (Test-Path (Join-Path $oldDir 'Checkpoint Studio.exe'))) { throw 'Previous application missing' }
@@ -53,11 +56,11 @@ for ($i=0; $i -lt 30; $i++) {
  if ($wizard.HasExited) { throw 'Wizard closed before upgrade page' }
  if (([UpgradeWizard]::InstallerWindow()) -eq [IntPtr]::Zero) { continue }
  $text = [UpgradeWizard]::Text(([UpgradeWizard]::InstallerWindow()))
- if ($text -match 'Vorhandene Version: 0\.6\.0' -and $text -match 'Bisherige Programmversion automatisch entfernen') { $found=$true; break }
+ if ($text.Contains("Vorhandene Version: $previousVersion") -and $text -match 'Bisherige Programmversion automatisch entfernen') { $found=$true; break }
  if ($i -gt 1 -and $i % 3 -eq 0) { Write-Output "Advancing wizard: $text"; [UpgradeWizard]::Click(([UpgradeWizard]::InstallerWindow()),1) }
 }
 if (-not $found) { throw "Previous-version page not found. Wizard text: $text" }
-Write-Output 'PASS: real NSIS wizard detects and explains replacement of version 0.6.0'
+Write-Output "PASS: real NSIS wizard detects and explains replacement of version $previousVersion"
 # Continue through Install and Finish, then close only the disposable test app.
 for ($i=0; $i -lt 120; $i++) {
  $wizard.Refresh();if($wizard.HasExited){break}
@@ -82,4 +85,4 @@ $entries=@($roots | Where-Object {Test-Path $_} | ForEach-Object {Get-ChildItem 
 if($entries.Count -ne 1){throw "Expected one installed application entry, found $($entries.Count)"}
 if($entries[0].DisplayName -ne 'Checkpoint Studio'){throw 'Installed-app name must remain stable across versions'}
 if($entries[0].DisplayVersion -ne $version){throw 'Uninstall entry has wrong version'}
-Write-Output "PASS: upgrade 0.6.0 -> $version replaces old program folder, preserves settings and project, leaves one installed-app entry"
+Write-Output "PASS: upgrade $previousVersion -> $version replaces old program folder, preserves settings and project, leaves one installed-app entry"

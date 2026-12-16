@@ -1,5 +1,12 @@
 # Prüfprotokoll – Checkpoint Studio
 
+## Version 0.7.1 – Signatur und Start der Mac-App
+
+- Der Release-Build prüft die fertige DMG-Datei und bindet sie schreibgeschützt ein. Der Test kontrolliert die Versionsnummer, die App-ID und die Signatur der App einschließlich aller Hilfsprogramme. Er prüft FFmpeg separat gegen die SHA-256-Prüfsumme im Manifest.
+- Auf dem Mac-Runner startet der Editor-Test die App direkt aus dem Image mit einem temporären Profil. Dabei werden unter anderem der Projektimport, die Audiobearbeitung und die Checkpoints geprüft.
+- Der Windows-Runner prüft den Installer von 0.7.0 per SHA-256 und testet das Upgrade auf 0.7.1 mit einem anderen Zielordner. Die Prüfung umfasst die Einstellungen und ein extern gespeichertes Projekt.
+- Eine gültige Ad-hoc-Signatur bestätigt die Integrität des Pakets. Die Prüfung umfasst weder die Notarisierung durch Apple noch den ersten Start nach einem Browser-Download mit Gatekeeper.
+
 ## Version 0.7.0 – Video fortsetzen und exportieren
 
 - Linux mit virtuellem Bildschirm und Electron, Testaufnahmen mit 720p als Obergrenze und 24 fps. Der Test `npm run test:continue` öffnet ein MP4, ändert ein Kürzel, prüft die gespeicherte Belegung nach einem Neuladen und hängt eine Fensteraufnahme an. Er vergleicht das Original byteweise und prüft Fortschritt, Dauer und Dateinamen.

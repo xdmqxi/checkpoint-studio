@@ -27,7 +27,7 @@ Für den ersten Upload bereits lokal getesteter Installer bereitet `node scripts
 
 ## Automatisches Updaten direkt in der App
 
-Dafür muss später ein Updater in der App ergänzt und mit dem veröffentlichten Repository verbunden werden. Insbesondere unter macOS erfordert Electrons automatischer Updater eine signierte App. Die derzeitigen lokalen Entwicklungsbuilds sind nicht signiert/notarisiert. Die Release-Seite mit manueller Installation ist deshalb der bereits vorbereitete Weg.
+Dafür muss später ein Updater in der App ergänzt und mit dem veröffentlichten Repository verbunden werden. Insbesondere unter macOS erfordert Electrons automatischer Updater eine signierte App. Die Mac-App verwendet eine Ad-hoc-Signatur ohne Developer ID und Notarisierung. Der Windows-Installer ist unsigniert. Die Release-Seite mit manueller Installation ist deshalb der bereits vorbereitete Weg.
 
 ## Welche Dateien werden veröffentlicht?
 
